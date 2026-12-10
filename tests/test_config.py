@@ -1,0 +1,55 @@
+from datetime import datetime, time
+from pathlib import Path
+
+import pytest
+
+from fbwatcher.config import ConfigError, load_config
+from fbwatcher.schedule import in_window, seconds_until
+
+EXAMPLE = Path(__file__).parent.parent / "src" / "fbwatcher" / "config.example.yaml"
+
+
+def test_example_config_loads(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "777")
+    cfg = load_config(EXAMPLE)
+    assert cfg.telegram.bot_token == "123:abc"
+    assert cfg.poll.active_hours == (time(7, 0), time(23, 30))
+    assert cfg.browser.profile_dir == EXAMPLE.parent / "data/browser-profile"
+    assert cfg.browser.channel == "chrome" and cfg.browser.cdp_url is None
+    assert cfg.groups[0].url.endswith("/groups/123456789012345/?sorting_setting=CHRONOLOGICAL")
+
+
+def test_missing_env_var_is_reported(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "777")
+    with pytest.raises(ConfigError, match="TELEGRAM_BOT_TOKEN"):
+        load_config(EXAMPLE)
+
+
+def test_no_topics_rejected(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("groups:\n  - id: '1'\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="no topics"):
+        load_config(p)
+
+
+def test_browser_defaults_to_chrome_and_null_means_bundled(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("keywords: [x]\ngroups:\n  - id: '1'\n", encoding="utf-8")
+    assert load_config(p).browser.channel == "chrome"
+    p.write_text("keywords: [x]\nbrowser:\n  channel: null\ngroups:\n  - id: '1'\n", encoding="utf-8")
+    assert load_config(p).browser.channel is None
+
+
+def test_active_window():
+    day = (time(7), time(23, 30))
+    assert in_window(time(12), day) and not in_window(time(3), day)
+    night = (time(22), time(6))
+    assert in_window(time(23), night) and in_window(time(2), night) and not in_window(time(12), night)
+    assert in_window(time(3), None)
+
+
+def test_seconds_until_wraps_to_next_day():
+    assert seconds_until(datetime(2026, 1, 1, 23, 0), time(7, 0)) == 8 * 3600
+    assert seconds_until(datetime(2026, 1, 1, 6, 30), time(7, 0)) == 1800

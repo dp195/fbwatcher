@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fbwatcher</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2026; --muted: #626b77; --border: #dde1e6;
+    --accent: #2563eb; --accent-text: #ffffff; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
+    --log-bg: #0f1419; --log-text: #d6dde6; --input-bg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #1a1f25; --text: #e6e9ed; --muted: #9aa4b0; --border: #2c333b;
+      --accent: #4c8dff; --accent-text: #0b1220; --danger: #ff6b6b; --ok: #4cc77a; --warn: #f0a640;
+      --log-bg: #0b0e12; --log-text: #cfd6df; --input-bg: #13171c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  h3 { font-size: 13px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  form { display: grid; gap: 16px; }
+  .desc { color: var(--muted); margin: -6px 0 12px; font-size: 13px; }
+  .subnav { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+            background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .subnav strong { font-size: 15px; margin-right: 8px; }
+  .subnav a { color: var(--text); text-decoration: none; padding: 3px 10px; border: 1px solid var(--border);
+              border-radius: 999px; font-size: 13px; background: var(--panel); }
+  .subnav a:hover { border-color: var(--accent); }
+  form > section { scroll-margin-top: 60px; }
+  .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+             background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; }
+  .savebar .hint { margin: 0; flex-basis: 100%; }
+  #to-top { position: fixed; right: 16px; bottom: 80px; z-index: 10; width: 40px; height: 40px; padding: 0;
+            border-radius: 50%; font-size: 18px; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; }
+  .card-head label.check { margin: 0; }
+  .channel.off > :not(.card-head) { opacity: .5; }
+  .poll { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .poll h3 { margin-top: 12px; }
+  .poll .picks { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .poll .pick { text-align: left; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+  .poll .pick.chosen { border-color: var(--accent); }
+  .poll .pick small { color: var(--muted); }
+  select.lang { width: auto; margin-left: auto; }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+  .pill.idle { color: var(--muted); } .pill.busy { color: var(--accent); }
+  .pill.ok { color: var(--ok); } .pill.bad { color: var(--danger); } .pill.warn { color: var(--warn); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  label.check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  .topic .t-ai-only-row, .topic .t-veto-row { margin-top: 8px; }
+  [hidden] { display: none !important; }
+  input, textarea, select { font: inherit; color: var(--text); background: var(--input-bg);
+                    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%; }
+  input[type=checkbox] { width: auto; }
+  textarea { min-height: 84px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button.danger { color: var(--danger); }
+  button.link { border: none; background: none; color: var(--muted); padding: 4px 6px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  .notice { border-left: 3px solid var(--accent); padding: 8px 12px; margin-top: 12px; background: var(--bg); border-radius: 4px; }
+  .msg { font-size: 13px; } .msg.err { color: var(--danger); } .msg.good { color: var(--ok); }
+  .group { display: grid; grid-template-columns: 10em 1fr 1.4fr 7em auto; gap: 8px; align-items: start;
+           padding: 8px 0; border-top: 1px solid var(--border); }
+  .group:first-child { border-top: none; }
+  .group-head { display: grid; grid-template-columns: 10em 1fr 1.4fr 7em auto; gap: 8px; font-size: 12px; color: var(--muted); }
+  .group-head span:last-child { width: 28px; }
+  @media (max-width: 640px) {
+    .group, .group-head { grid-template-columns: 1fr; }
+    .group-head { display: none; }
+  }
+  .topic { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; display: grid; gap: 10px; }
+  .topic-head { display: flex; gap: 8px; align-items: center; }
+  .topic-head input.t-name { font-weight: 600; }
+  .topic-head .t-active { display: flex; gap: 6px; align-items: center; white-space: nowrap; margin: 0; }
+  .topic.off > :not(.topic-head) { opacity: .5; }
+  .topic textarea.t-desc { font-family: inherit; font-size: 14px; min-height: 52px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chips > span { font-size: 13px; color: var(--muted); margin-right: 2px; }
+  label.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--border);
+               border-radius: 999px; color: var(--text); cursor: pointer; }
+  label.chip:has(input:checked) { border-color: var(--accent); }
+  .chips .empty { font-size: 13px; color: var(--muted); }
+  pre#log { background: var(--log-bg); color: var(--log-text); margin: 0; padding: 12px; border-radius: 6px;
+            height: 320px; overflow: auto; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  pre#log .e { color: #ff8a80; } pre#log .w { color: #ffd180; } pre#log .c { color: #82b1ff; }
+  .pw { position: relative; } .pw button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+  .pw input { padding-right: 56px; }
+  .pair { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>fbwatcher</h1>
+    <span id="state" class="pill idle"></span>
+    <select id="lang" class="lang" aria-label="Language">
+      <option value="en">English</option>
+      <option value="vi">Tiếng Việt</option>
+    </select>
+  </header>
+
+  <section>
+    <h2 data-i18n="session">Session</h2>
+    <div class="row">
+      <button id="btn-run" class="primary" data-i18n="btn_run">Start watching</button>
+      <button id="btn-stop" class="danger" data-i18n="btn_stop">Stop</button>
+      <button id="btn-dry-run" data-i18n="btn_dry_run">Scan once (dry run)</button>
+      <button id="btn-login" data-i18n="btn_login">Log in to Facebook</button>
+      <button id="btn-test-notify" data-i18n="btn_test_notify">Send test message</button>
+      <button id="btn-test-ai" data-i18n="btn_test_ai" data-i18n-title="btn_test_ai_title">Test AI</button>
+      <button id="btn-resend" data-i18n="btn_resend" data-i18n-title="btn_resend_title">Resend latest match</button>
+    </div>
+    <div id="login-notice" class="notice" hidden>
+      <span data-i18n="login_notice">Log in to Facebook in the Chrome window that opened and finish any 2FA, then</span>
+      <button id="btn-login-done" class="primary" data-i18n="btn_login_done">I've logged in</button>
+    </div>
+    <p class="hint" data-i18n="session_hint">A dry run scans every source once and logs what would match, without notifying or recording anything.</p>
+  </section>
+
+  <form id="form" autocomplete="off">
+    <nav class="subnav" aria-label="Settings">
+      <strong data-i18n="settings">Settings</strong>
+      <a href="#s-telegram" data-i18n="nav_telegram">Telegram</a>
+      <a href="#s-zalo" data-i18n="nav_zalo">Zalo</a>
+      <a href="#s-groups" data-i18n="nav_groups">Sources</a>
+      <a href="#s-topics" data-i18n="nav_topics">Topics</a>
+      <a href="#s-ai" data-i18n="nav_ai">AI matching</a>
+      <a href="#s-schedule" data-i18n="nav_schedule">Schedule</a>
+      <a href="#s-browser" data-i18n="nav_browser">Browser</a>
+      <a href="#s-scrolling" data-i18n="nav_scrolling">Scrolling</a>
+    </nav>
+
+    <section id="s-telegram" class="channel">
+      <div class="card-head">
+        <h2 data-i18n="nav_telegram">Telegram</h2>
+        <label class="check" data-i18n-title="channel_on_title"><input id="telegram_on" type="checkbox"> <span data-i18n="channel_on">Enabled</span></label>
+      </div>
+      <p class="desc" data-i18n="desc_telegram">Where matching posts are sent.</p>
+      <div class="grid">
+        <label><span data-i18n="bot_token">Bot token</span>
+          <span class="pw"><input id="bot_token" type="password" spellcheck="false">
+            <button type="button" class="link" id="toggle-token" data-i18n="show">Show</button></span>
+        </label>
+        <label><span data-i18n="chat_id">Chat ID</span> <input id="chat_id" spellcheck="false"></label>
+      </div>
+      <p class="hint" data-i18n-html="env_hint">Use <code>${TELEGRAM_BOT_TOKEN}</code> to read a value from the environment the UI was started in.</p>
+      <div class="grid" style="margin-top:10px">
+        <label class="check"><input id="send_photos" type="checkbox"> <span data-i18n="send_photos">Attach the post's photos</span></label>
+        <label><span data-i18n="max_photos">Photos per message (max 10)</span><input id="max_photos" type="number" min="1" max="10" step="1"></label>
+      </div>
+    </section>
+
+    <section id="s-zalo" class="channel">
+      <div class="card-head">
+        <h2 data-i18n="nav_zalo">Zalo</h2>
+        <label class="check" data-i18n-title="channel_on_title"><input id="zalo_on" type="checkbox"> <span data-i18n="channel_on">Enabled</span></label>
+      </div>
+      <p class="desc" data-i18n="desc_zalo">Optional: also send matching posts through a Zalo bot. Leave it empty to use Telegram only.</p>
+      <div class="grid">
+        <label><span data-i18n="bot_token">Bot token</span>
+          <span class="pw"><input id="zalo_bot_token" type="password" spellcheck="false">
+            <button type="button" class="link" id="toggle-zalo-token" data-i18n="show">Show</button></span>
+        </label>
+        <label><span data-i18n="chat_id">Chat ID</span> <input id="zalo_chat_id" spellcheck="false"></label>
+      </div>
+      <p class="hint" data-i18n-html="zalo_hint">Create the bot in Zalo Bot Creator and paste its token; find your chat ID below. <code>${ZALO_BOT_TOKEN}</code> reads a value from the environment.</p>
+      <div class="grid" style="margin-top:10px">
+        <label class="check"><input id="zalo_send_photos" type="checkbox"> <span data-i18n="send_photos">Attach the post's photos</span></label>
+        <label><span data-i18n="zalo_max_photos">Photos per post (max 10, one message each)</span><input id="zalo_max_photos" type="number" min="1" max="10" step="1"></label>
+      </div>
+      <div class="poll">
+        <h3 data-i18n="poll_title">Find your chat ID</h3>
+        <p class="hint" style="margin:0 0 8px" data-i18n="poll_hint">Message your bot in Zalo first, then check for messages: fbwatcher asks the Zalo API who wrote to it, and you pick your chat. This needs the bot token above, and a bot with no webhook set.</p>
+        <div class="row">
+          <button type="button" id="zalo-poll" data-i18n="poll_button">Check for messages</button>
+          <span id="zalo-poll-msg" class="msg"></span>
+        </div>
+        <div id="zalo-chats" class="picks"></div>
+      </div>
+    </section>
+
+    <section id="s-groups">
+      <h2 data-i18n="nav_groups">Sources</h2>
+      <p class="desc" data-i18n="desc_groups">The Facebook groups and personal profiles to scan.</p>
+      <div class="group-head"><span data-i18n="group_kind">Type</span><span data-i18n="group_id">ID or slug</span><span data-i18n="group_name">Name</span><span data-i18n="group_all" data-i18n-title="group_all_title" title="Notify for every new post, not only topic matches">All posts</span><span></span></div>
+      <div id="groups"></div>
+      <button type="button" id="add-group" data-i18n="add_group">+ Add source</button>
+      <p class="hint" data-i18n="groups_hint">Sources that no active topic uses aren't visited, unless All posts is ticked: then every new post is sent, with or without a topic match (on by default for profiles). For a profile, enter its username (facebook.com/zuck) or numeric id, or paste its address; you only see the posts your account can see.</p>
+    </section>
+
+    <section id="s-topics">
+      <h2 data-i18n="nav_topics">Topics</h2>
+      <p class="desc" data-i18n="desc_topics">What to look for, and in which sources.</p>
+      <div id="topics"></div>
+      <button type="button" id="add-topic" data-i18n="add_topic">+ Add topic</button>
+      <p class="hint" data-i18n-html="topics_hint">Each topic looks for its keywords in the sources ticked under it; untick Active to pause a topic. A post that matches
+        several topics arrives once, listing them all. No diacritics ("gia re") matches any accents; with
+        diacritics ("bán") matches "bán" or "ban", not "bạn". Prefix <code>re:</code> for a regex.</p>
+      <label style="margin-top:10px"><span data-i18n="exclude_all">Never notify if post contains, in any topic (one per line)</span>
+        <textarea id="exclude" spellcheck="false"></textarea></label>
+    </section>
+
+    <section id="s-ai">
+      <h2 data-i18n="nav_ai">AI matching</h2>
+      <p class="desc" data-i18n="desc_ai">Optional: let an AI model judge posts against each topic's description.</p>
+      <div class="grid">
+        <label><span data-i18n="ai_base_url">API base URL</span><input id="ai_base_url" placeholder="https://api.openai.com/v1" spellcheck="false"></label>
+        <label><span data-i18n="ai_model">Model</span><input id="ai_model" placeholder="gpt-4o-mini" spellcheck="false"></label>
+        <label><span data-i18n="ai_api_key">API key</span>
+          <span class="pw"><input id="ai_api_key" type="password" spellcheck="false" data-i18n-ph="ai_key_ph" placeholder="not needed for local servers">
+            <button type="button" class="link" id="toggle-ai-key" data-i18n="show">Show</button></span>
+        </label>
+      </div>
+      <label class="check" style="margin-top:10px"><input id="ai_log_requests" type="checkbox"> <span data-i18n="ai_log">Show AI requests and replies in the log</span></label>
+      <p class="hint" data-i18n-html="ai_hint">Any OpenAI-compatible API: OpenAI, OpenRouter, or a local Ollama
+        (<code>http://localhost:11434/v1</code>) or LM Studio. Only topics with a description use it, and only
+        for new posts. Their text is sent to this API, so a local model keeps posts from private groups on
+        your machine. <code>${OPENAI_API_KEY}</code> reads the key from the environment.</p>
+    </section>
+
+    <section id="s-schedule">
+      <h2 data-i18n="nav_schedule">Schedule</h2>
+      <p class="desc" data-i18n="desc_schedule">How often to scan, and when.</p>
+      <div class="grid">
+        <label><span data-i18n="interval">Pause between passes (min)</span><input id="interval_minutes" type="number" min="1" step="1"></label>
+        <label><span data-i18n="jitter">Random ± (min)</span><input id="jitter_minutes" type="number" min="0" step="1"></label>
+        <label><span data-i18n="max_age">Ignore posts older than (hours)</span><input id="max_post_age_hours" type="number" min="1" step="1" data-i18n-ph="no_limit" placeholder="no limit"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="check"><input id="active_on" type="checkbox"> <span data-i18n="active_between">Only watch between</span></label>
+        <input id="active_start" type="time" style="width:auto"> <span data-i18n="and">and</span> <input id="active_end" type="time" style="width:auto">
+      </div>
+      <label class="check" style="margin-top:10px"><input id="notify_on_first_scan" type="checkbox"> <span data-i18n="first_scan">Notify for posts already in a source the first time it's scanned</span></label>
+    </section>
+
+    <section id="s-browser">
+      <h2 data-i18n="nav_browser">Browser</h2>
+      <p class="desc" data-i18n="desc_browser">The Chrome that fbwatcher drives.</p>
+      <label><span data-i18n="fb_login">Facebook login</span>
+        <select id="main_profile"><option value="">Separate fbwatcher login</option></select>
+      </label>
+      <p class="hint" data-i18n="profile_hint">Choosing one of your Chrome profiles copies its Facebook login before every pass, so you
+        don't log in separately. Your everyday Chrome can stay open, and fbwatcher never writes to it.</p>
+      <label style="margin-top:10px"><span data-i18n="window">Browser window</span>
+        <select id="window_mode">
+          <option value="visible" data-i18n="win_visible">Show on my screen</option>
+          <option value="hidden" data-i18n="win_hidden">Hidden: real browser on an invisible screen (needs Xvfb)</option>
+          <option value="headless" data-i18n="win_headless">Headless: no window at all (easier for Facebook to spot)</option>
+        </select>
+      </label>
+    </section>
+
+    <section id="s-scrolling">
+      <h2 data-i18n="nav_scrolling">Scrolling</h2>
+      <p class="desc" data-i18n="desc_scrolling">How each page is scrolled, to look less like a script.</p>
+      <div class="grid">
+        <label><span data-i18n="scrolls">Scrolls per source</span><input id="scrolls" type="number" min="0" max="20" step="1"></label>
+        <label><span data-i18n="count_jitter">Vary by ± (scrolls)</span><input id="count_jitter" type="number" min="0" max="10" step="1"></label>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <label><span data-i18n="read_chance">Reading pause chance (%)</span><input id="read_pause_chance" type="number" min="0" max="100" step="1"></label>
+        <label><span data-i18n="read_pause">Reading pause (seconds)</span>
+          <span class="pair"><input id="read_pause_min" type="number" min="0" step="0.5"> <span data-i18n="to">to</span>
+            <input id="read_pause_max" type="number" min="0" step="0.5"></span>
+        </label>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <label><span data-i18n="back_chance">Scroll-back chance (%)</span><input id="scroll_back_chance" type="number" min="0" max="100" step="1"></label>
+        <label><span data-i18n="back_px">Scroll back up (px)</span>
+          <span class="pair"><input id="scroll_back_min" type="number" min="0" step="10"> <span data-i18n="to">to</span>
+            <input id="scroll_back_max" type="number" min="0" step="10"></span>
+        </label>
+      </div>
+      <p class="hint" data-i18n="scroll_hint">The chances apply after each scroll. A normal pause is 2–4.5 s; a reading pause replaces it.</p>
+    </section>
+
+    <div class="savebar">
+      <button type="submit" class="primary" data-i18n="save">Save settings</button>
+      <span id="save-msg" class="msg"></span>
+      <p class="hint" id="config-path"></p>
+    </div>
+  </form>
+
+  <section>
+    <div class="row" style="justify-content:space-between; margin-bottom:8px">
+      <h2 style="margin:0" data-i18n="log">Log</h2>
+      <button type="button" class="link" id="clear-log" data-i18n="clear">Clear</button>
+    </div>
+    <pre id="log"></pre>
+  </section>
+</main>
+<button type="button" id="to-top" hidden data-i18n-title="back_to_top" data-i18n-aria="back_to_top">↑</button>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let raw = {};
+let cursor = 0;
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) };
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json" } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+
+// ---- language ----
+
+const STRINGS = {
+  en: {
+    back_to_top: "Back to top",
+    poll_title: "Find your chat ID",
+    poll_hint: "Message your bot in Zalo first, then check for messages: fbwatcher asks the Zalo API who wrote to it, and you pick your chat. This needs the bot token above, and a bot with no webhook set.",
+    poll_button: "Check for messages", poll_waiting: "Listening for up to 1 minute…",
+    poll_none: "No messages yet. Send your bot a message in Zalo, then check again.",
+    poll_one: "Found one chat and filled in the chat ID. Save to keep it.",
+    poll_many: "Found {count} chats. Pick yours.",
+    poll_picked: "Chat ID filled in. Save to keep it.",
+    poll_group: "group", poll_private: "private",
+    channel_on: "Enabled", channel_on_title: "Untick to stop sending here without losing these settings",
+    loading: "Loading…", unreachable: "UI server not reachable",
+    session: "Session", settings: "Settings", log: "Log", clear: "Clear",
+    btn_run: "Start watching", btn_stop: "Stop", btn_dry_run: "Scan once (dry run)",
+    btn_login: "Log in to Facebook", btn_login_check: "Check Facebook login",
+    btn_test_notify: "Send test message", btn_test_ai: "Test AI",
+    btn_test_ai_title: "Ask the AI model about a sample post, using your topic descriptions",
+    btn_resend: "Resend latest match",
+    btn_resend_title: "Read the most recent matching post again and send it again",
+    login_notice: "Log in to Facebook in the Chrome window that opened and finish any 2FA, then",
+    btn_login_done: "I've logged in",
+    session_hint: "A dry run scans every source once and logs what would match, without notifying or recording anything.",
+    nav_telegram: "Telegram", nav_zalo: "Zalo", nav_groups: "Sources",
+    desc_zalo: "Optional: also send matching posts through a Zalo bot. Leave it empty to use Telegram only.",
+    zalo_hint: "Create the bot in Zalo Bot Creator and paste its token; find your chat ID below. <code>${ZALO_BOT_TOKEN}</code> reads a value from the environment.",
+    zalo_max_photos: "Photos per post (max 10, one message each)", nav_topics: "Topics", nav_ai: "AI matching",
+    nav_schedule: "Schedule", nav_browser: "Browser", nav_scrolling: "Scrolling",
+    desc_telegram: "Where matching posts are sent.",
+    desc_groups: "The Facebook groups and personal profiles to scan.",
+    desc_topics: "What to look for, and in which sources.",
+    desc_ai: "Optional: let an AI model judge posts against each topic's description.",
+    desc_schedule: "How often to scan, and when.",
+    desc_browser: "The Chrome that fbwatcher drives.",
+    desc_scrolling: "How each page is scrolled, to look less like a script.",
+    bot_token: "Bot token", chat_id: "Chat ID", show: "Show", hide: "Hide",
+    env_hint: "Use <code>${TELEGRAM_BOT_TOKEN}</code> to read a value from the environment the UI was started in.",
+    send_photos: "Attach the post's photos", max_photos: "Photos per message (max 10)",
+    group_id: "ID or slug", group_name: "Name", group_name_ph: "Name",
+    group_kind: "Type", kind_group: "Group", kind_profile: "Profile",
+    group_all: "All posts", group_all_title: "Notify for every new post here, not only topic matches",
+    add_group: "+ Add source", remove_group: "Remove",
+    groups_hint: "Sources that no active topic uses aren't visited, unless All posts is ticked: then every new post is sent, with or without a topic match (on by default for profiles). For a profile, enter its username (facebook.com/zuck) or numeric id, or paste its address; you only see the posts your account can see.",
+    add_topic: "+ Add topic", remove_topic: "Remove topic",
+    confirm_remove_topic: 'Delete the topic "{name}"? It is removed when you save.',
+    confirm_remove_topic_unnamed: "Delete this topic? It is removed when you save.",
+    topics_hint: 'Each topic looks for its keywords in the sources ticked under it; untick Active to pause a topic. A post that matches several topics arrives once, listing them all. No diacritics ("gia re") matches any accents; with diacritics ("bán") matches "bán" or "ban", not "bạn". Prefix <code>re:</code> for a regex.',
+    exclude_all: "Never notify if post contains, in any topic (one per line)",
+    topic_name_ph: "Topic name, e.g. Watches", topic_active: "Active",
+    topic_active_title: "Untick to pause this topic without deleting it",
+    topic_kw: "Keywords (one per line)", topic_kw_opt: "Keywords (optional, one per line)",
+    topic_ex: "Never notify if post contains",
+    topic_desc: "Description for AI matching (optional)",
+    topic_desc_ph: "e.g. Someone selling a used Seiko watch made before 2000, not straps or parts",
+    topic_ai_only: "Only send posts that hit a keyword to the AI",
+    topic_veto: "Don't send keyword hits the AI says aren't a match",
+    in_groups: "In sources:", add_group_above: "add a source above",
+    ai_base_url: "API base URL", ai_model: "Model", ai_api_key: "API key",
+    ai_key_ph: "not needed for local servers",
+    ai_log: "Show AI requests and replies in the log",
+    ai_hint: "Any OpenAI-compatible API: OpenAI, OpenRouter, or a local Ollama (<code>http://localhost:11434/v1</code>) or LM Studio. Only topics with a description use it, and only for new posts. Their text is sent to this API, so a local model keeps posts from private groups on your machine. <code>${OPENAI_API_KEY}</code> reads the key from the environment.",
+    interval: "Pause between passes (min)", jitter: "Random ± (min)",
+    max_age: "Ignore posts older than (hours)", no_limit: "no limit",
+    active_between: "Only watch between", and: "and",
+    first_scan: "Notify for posts already in a source the first time it's scanned",
+    fb_login: "Facebook login", profile_separate: "Separate fbwatcher login",
+    profile_item: "My Chrome profile: {name} ({dir})", profile_missing: "{dir} (not found)",
+    profile_hint: "Choosing one of your Chrome profiles copies its Facebook login before every pass, so you don't log in separately. Your everyday Chrome can stay open, and fbwatcher never writes to it.",
+    window: "Browser window", win_visible: "Show on my screen",
+    win_hidden: "Hidden: real browser on an invisible screen (needs Xvfb)",
+    win_headless: "Headless: no window at all (easier for Facebook to spot)",
+    scrolls: "Scrolls per source", count_jitter: "Vary by ± (scrolls)",
+    read_chance: "Reading pause chance (%)", read_pause: "Reading pause (seconds)", to: "to",
+    back_chance: "Scroll-back chance (%)", back_px: "Scroll back up (px)",
+    scroll_hint: "The chances apply after each scroll. A normal pause is 2–4.5 s; a reading pause replaces it.",
+    save: "Save settings", saving: "Saving…", saved: "Saved.",
+    saved_restart: "Saved. Stop and start watching to apply.",
+    path_saved: "Saved to {path}. Saving rewrites the file without its comments.",
+    path_new: "{path} doesn't exist yet; these are the example settings. Save to create it.",
+    path_after_save: "Saved. Saving rewrites the file without its comments.",
+    load_failed: "[could not load settings: {err}]",
+    st_run: "Watching", st_dry: "Scanning (dry run)", st_login: "Logging in",
+    st_login_check: "Checking Facebook login", st_test_notify: "Sending test message",
+    st_resend: "Resending latest match", st_test_ai: "Asking the AI model",
+    st_idle: "Idle", st_not_logged_in: "Not logged in to Facebook — click Log in",
+    st_stopped: "Stopped", st_finished: "Finished", st_failed: "Failed (exit {code}) — see log",
+  },
+  vi: {
+    back_to_top: "Lên đầu trang",
+    poll_title: "Tìm chat ID",
+    poll_hint: "Hãy nhắn cho bot của bạn trên Zalo trước, rồi bấm kiểm tra tin nhắn: fbwatcher sẽ hỏi API Zalo xem ai đã nhắn cho bot, và bạn chọn cuộc trò chuyện của mình. Cần mã bot ở trên, và bot chưa đặt webhook.",
+    poll_button: "Kiểm tra tin nhắn", poll_waiting: "Đang chờ tối đa 1 phút…",
+    poll_none: "Chưa có tin nhắn nào. Hãy nhắn cho bot trên Zalo rồi kiểm tra lại.",
+    poll_one: "Tìm thấy một cuộc trò chuyện và đã điền Chat ID. Bấm Lưu để giữ lại.",
+    poll_many: "Tìm thấy {count} cuộc trò chuyện. Hãy chọn cuộc của bạn.",
+    poll_picked: "Đã điền Chat ID. Bấm Lưu để giữ lại.",
+    poll_group: "nhóm", poll_private: "riêng tư",
+    channel_on: "Bật", channel_on_title: "Bỏ tích để ngừng gửi qua kênh này mà không mất cài đặt",
+    loading: "Đang tải…", unreachable: "Không kết nối được máy chủ giao diện",
+    session: "Phiên chạy", settings: "Cài đặt", log: "Nhật ký", clear: "Xóa",
+    btn_run: "Bắt đầu theo dõi", btn_stop: "Dừng", btn_dry_run: "Quét thử một lần",
+    btn_login: "Đăng nhập Facebook", btn_login_check: "Kiểm tra đăng nhập Facebook",
+    btn_test_notify: "Gửi tin nhắn thử", btn_test_ai: "Thử AI",
+    btn_test_ai_title: "Hỏi mô hình AI về một bài đăng mẫu, dựa trên mô tả chủ đề của bạn",
+    btn_resend: "Gửi lại bài khớp gần nhất",
+    btn_resend_title: "Đọc lại bài khớp gần nhất và gửi lại",
+    login_notice: "Hãy đăng nhập Facebook trong cửa sổ Chrome vừa mở và hoàn tất xác thực hai bước (nếu có), rồi bấm",
+    btn_login_done: "Tôi đã đăng nhập",
+    session_hint: "Quét thử sẽ quét mọi nguồn một lần và ghi vào nhật ký những bài sẽ khớp, không gửi thông báo và không lưu lại gì.",
+    nav_telegram: "Telegram", nav_zalo: "Zalo", nav_groups: "Nguồn",
+    desc_zalo: "Tùy chọn: gửi thêm các bài khớp qua bot Zalo. Để trống nếu chỉ dùng Telegram.",
+    zalo_hint: "Tạo bot trong Zalo Bot Creator và dán mã của nó vào; tìm Chat ID của bạn ở bên dưới. <code>${ZALO_BOT_TOKEN}</code> lấy giá trị từ biến môi trường.",
+    zalo_max_photos: "Số ảnh mỗi bài (tối đa 10, mỗi ảnh một tin nhắn)", nav_topics: "Chủ đề", nav_ai: "Lọc bằng AI",
+    nav_schedule: "Lịch chạy", nav_browser: "Trình duyệt", nav_scrolling: "Cuộn trang",
+    desc_telegram: "Nơi nhận các bài đăng khớp.",
+    desc_groups: "Các nhóm và trang cá nhân Facebook cần quét.",
+    desc_topics: "Cần tìm gì và ở những nguồn nào.",
+    desc_ai: "Tùy chọn: để mô hình AI đánh giá bài đăng theo mô tả của từng chủ đề.",
+    desc_schedule: "Quét thường xuyên đến mức nào và vào lúc nào.",
+    desc_browser: "Chrome mà fbwatcher điều khiển.",
+    desc_scrolling: "Cách cuộn từng trang, để giống người dùng thật hơn.",
+    bot_token: "Mã bot (token)", chat_id: "Chat ID", show: "Hiện", hide: "Ẩn",
+    env_hint: "Dùng <code>${TELEGRAM_BOT_TOKEN}</code> để lấy giá trị từ biến môi trường nơi giao diện được khởi động.",
+    send_photos: "Đính kèm ảnh của bài đăng", max_photos: "Số ảnh mỗi tin nhắn (tối đa 10)",
+    group_id: "ID hoặc slug", group_name: "Tên", group_name_ph: "Tên",
+    group_kind: "Loại", kind_group: "Nhóm", kind_profile: "Trang cá nhân",
+    group_all: "Mọi bài", group_all_title: "Thông báo mọi bài mới ở đây, không chỉ bài khớp chủ đề",
+    add_group: "+ Thêm nguồn", remove_group: "Xóa",
+    groups_hint: "Nguồn không có chủ đề đang bật nào dùng sẽ không được quét, trừ khi tích Mọi bài: khi đó mọi bài mới đều được gửi, dù có khớp chủ đề hay không (mặc định bật cho trang cá nhân). Với trang cá nhân, nhập tên người dùng (facebook.com/zuck) hoặc ID số, hoặc dán địa chỉ trang; bạn chỉ thấy các bài mà tài khoản của bạn xem được.",
+    add_topic: "+ Thêm chủ đề", remove_topic: "Xóa chủ đề",
+    confirm_remove_topic: 'Xóa chủ đề "{name}"? Chủ đề sẽ bị xóa khi bạn lưu.',
+    confirm_remove_topic_unnamed: "Xóa chủ đề này? Chủ đề sẽ bị xóa khi bạn lưu.",
+    topics_hint: 'Mỗi chủ đề tìm từ khóa của nó trong các nguồn được tích bên dưới; bỏ tích "Bật" để tạm dừng chủ đề. Một bài khớp nhiều chủ đề chỉ gửi một lần và liệt kê tất cả. Từ khóa không dấu ("gia re") khớp với mọi dấu; từ khóa có dấu ("bán") khớp "bán" hoặc "ban", không khớp "bạn". Thêm tiền tố <code>re:</code> để dùng biểu thức chính quy.',
+    exclude_all: "Không bao giờ thông báo nếu bài chứa, ở mọi chủ đề (mỗi dòng một mục)",
+    topic_name_ph: "Tên chủ đề, ví dụ: Đồng hồ", topic_active: "Bật",
+    topic_active_title: "Bỏ tích để tạm dừng chủ đề này mà không xóa",
+    topic_kw: "Từ khóa (mỗi dòng một từ)", topic_kw_opt: "Từ khóa (tùy chọn, mỗi dòng một từ)",
+    topic_ex: "Không thông báo nếu bài chứa",
+    topic_desc: "Mô tả cho AI lọc bài (tùy chọn)",
+    topic_desc_ph: "ví dụ: Người bán đồng hồ Seiko cũ sản xuất trước năm 2000, không phải dây hay linh kiện",
+    topic_ai_only: "Chỉ gửi cho AI những bài có khớp từ khóa",
+    topic_veto: "Không gửi bài khớp từ khóa nếu AI cho là không phù hợp",
+    in_groups: "Trong nguồn:", add_group_above: "hãy thêm nguồn ở trên",
+    ai_base_url: "URL gốc của API", ai_model: "Mô hình", ai_api_key: "Khóa API",
+    ai_key_ph: "không cần với máy chủ cục bộ",
+    ai_log: "Hiện yêu cầu và phản hồi của AI trong nhật ký",
+    ai_hint: "Dùng được mọi API tương thích OpenAI: OpenAI, OpenRouter, hoặc Ollama (<code>http://localhost:11434/v1</code>) hay LM Studio chạy trên máy. Chỉ các chủ đề có mô tả mới dùng AI, và chỉ với bài mới. Nội dung bài được gửi tới API này, nên dùng mô hình cục bộ sẽ giữ bài của các nhóm riêng tư trên máy bạn. <code>${OPENAI_API_KEY}</code> lấy khóa từ biến môi trường.",
+    interval: "Nghỉ giữa các lượt quét (phút)", jitter: "Ngẫu nhiên ± (phút)",
+    max_age: "Bỏ qua bài cũ hơn (giờ)", no_limit: "không giới hạn",
+    active_between: "Chỉ theo dõi từ", and: "đến",
+    first_scan: "Thông báo cả những bài đã có sẵn trong nguồn ở lần quét đầu tiên",
+    fb_login: "Đăng nhập Facebook", profile_separate: "Đăng nhập riêng cho fbwatcher",
+    profile_item: "Hồ sơ Chrome của tôi: {name} ({dir})", profile_missing: "{dir} (không tìm thấy)",
+    profile_hint: "Chọn một hồ sơ Chrome của bạn sẽ sao chép phiên đăng nhập Facebook của nó trước mỗi lượt quét, nên bạn không cần đăng nhập riêng. Chrome hằng ngày của bạn vẫn có thể mở, và fbwatcher không bao giờ ghi vào đó.",
+    window: "Cửa sổ trình duyệt", win_visible: "Hiện trên màn hình của tôi",
+    win_hidden: "Ẩn: trình duyệt thật trên màn hình ảo (cần Xvfb)",
+    win_headless: "Headless: không có cửa sổ (Facebook dễ phát hiện hơn)",
+    scrolls: "Số lần cuộn mỗi nguồn", count_jitter: "Dao động ± (lần cuộn)",
+    read_chance: "Xác suất dừng đọc (%)", read_pause: "Thời gian dừng đọc (giây)", to: "đến",
+    back_chance: "Xác suất cuộn ngược lên (%)", back_px: "Cuộn ngược lên (px)",
+    scroll_hint: "Các xác suất áp dụng sau mỗi lần cuộn. Thời gian dừng thông thường là 2–4,5 giây; khi dừng đọc thì thay bằng thời gian dừng đọc.",
+    save: "Lưu cài đặt", saving: "Đang lưu…", saved: "Đã lưu.",
+    saved_restart: "Đã lưu. Hãy dừng rồi bắt đầu theo dõi lại để áp dụng.",
+    path_saved: "Đã lưu vào {path}. Khi lưu, tệp được ghi lại và mất các chú thích.",
+    path_new: "{path} chưa tồn tại; đây là cài đặt mẫu. Bấm Lưu để tạo tệp.",
+    path_after_save: "Đã lưu. Khi lưu, tệp được ghi lại và mất các chú thích.",
+    load_failed: "[không tải được cài đặt: {err}]",
+    st_run: "Đang theo dõi", st_dry: "Đang quét thử", st_login: "Đang đăng nhập",
+    st_login_check: "Đang kiểm tra đăng nhập Facebook", st_test_notify: "Đang gửi tin nhắn thử",
+    st_resend: "Đang gửi lại bài khớp gần nhất", st_test_ai: "Đang hỏi mô hình AI",
+    st_idle: "Rảnh", st_not_logged_in: "Chưa đăng nhập Facebook — bấm Đăng nhập",
+    st_stopped: "Đã dừng", st_finished: "Đã xong", st_failed: "Thất bại (mã thoát {code}) — xem nhật ký",
+  },
+};
+
+let lang = "en";
+try { lang = localStorage.getItem("fbwatcher.lang") || ""; } catch {}
+if (!STRINGS[lang]) lang = (navigator.language || "").toLowerCase().startsWith("vi") ? "vi" : "en";
+
+const t = (key, vars = {}) =>
+  (STRINGS[lang][key] ?? STRINGS.en[key] ?? key).replace(/\{(\w+)\}/g, (all, k) => (k in vars ? vars[k] : all));
+
+// Static text carries data-i18n (text), data-i18n-html (text with <code>), data-i18n-ph, data-i18n-title.
+function translate(root = document) {
+  for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  for (const el of root.querySelectorAll("[data-i18n-html]")) el.innerHTML = t(el.dataset.i18nHtml);
+  for (const el of root.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh);
+  for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+  for (const el of root.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+}
+
+const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+
+// ---- settings form ----
+
+// Topics refer to group rows by a key rather than the id, so editing an id keeps its ticks.
+let groupKeys = 0;
+const groupRows = () => [...document.querySelectorAll(".group")];
+
+function addGroupRow(g = {}) {
+  const row = document.createElement("div");
+  row.className = "group";
+  row.dataset.key = String(++groupKeys);
+  row.innerHTML = `
+    <select class="g-kind"><option value="group" data-i18n="kind_group">Group</option><option value="profile" data-i18n="kind_profile">Profile</option></select>
+    <input class="g-id" placeholder="123456789012345" spellcheck="false">
+    <input class="g-name" data-i18n-ph="group_name_ph">
+    <label class="check g-all-label" data-i18n-title="group_all_title" style="margin:0;padding-top:6px"><input class="g-all" type="checkbox"></label>
+    <button type="button" class="link" data-i18n-title="remove_group">✕</button>`;
+  translate(row);
+  row.querySelector(".g-kind").value = g.kind === "profile" ? "profile" : "group";
+  row.querySelector(".g-all").checked = g.notify_all ?? row.querySelector(".g-kind").value === "profile";
+  row.querySelector(".g-id").value = g.id ?? "";
+  row.querySelector(".g-name").value = g.name ?? "";
+  row.dataset.extra = JSON.stringify(g);
+  row.querySelector("button").onclick = () => { row.remove(); renderTopicGroups(); };
+  row.querySelector(".g-kind").onchange = (e) => { row.querySelector(".g-all").checked = e.target.value === "profile"; };
+  row.oninput = row.onchange = renderTopicGroups;
+  $("groups").append(row);
+  renderTopicGroups();
+  return row.dataset.key;
+}
+
+function addTopic(topic = {}, keys = []) {
+  const card = document.createElement("div");
+  card.className = "topic";
+  card.innerHTML = `
+    <div class="topic-head">
+      <input class="t-name" data-i18n-ph="topic_name_ph" spellcheck="false">
+      <label class="check t-active" data-i18n-title="topic_active_title"><input class="t-on" type="checkbox"> <span data-i18n="topic_active"></span></label>
+      <button type="button" class="link" data-i18n-title="remove_topic">✕</button>
+    </div>
+    <div class="grid">
+      <label><span class="t-kw-label"></span><textarea class="t-kw" spellcheck="false"></textarea></label>
+      <label><span data-i18n="topic_ex"></span><textarea class="t-ex" spellcheck="false"></textarea></label>
+    </div>
+    <label style="margin-top:10px"><span data-i18n="topic_desc"></span>
+      <textarea class="t-desc" rows="2" data-i18n-ph="topic_desc_ph"></textarea></label>
+    <label class="check t-ai-only-row"><input class="t-ai-only" type="checkbox"> <span data-i18n="topic_ai_only"></span></label>
+    <label class="check t-veto-row"><input class="t-veto" type="checkbox"> <span data-i18n="topic_veto"></span></label>
+    <div class="chips"></div>`;
+  translate(card);
+  card.querySelector(".t-name").value = topic.name ?? "";
+  card.querySelector(".t-desc").value = topic.description ?? "";
+  card.querySelector(".t-kw").value = (topic.keywords ?? []).join("\n");
+  card.querySelector(".t-ai-only").checked = Boolean(topic.ai_keyword_matches_only);
+  card.querySelector(".t-veto").checked = Boolean(topic.ai_can_veto);
+  const on = card.querySelector(".t-on");
+  on.checked = topic.active !== false;
+  on.onchange = () => card.classList.toggle("off", !on.checked);
+  on.onchange();
+  const kwLabel = () => {
+    const described = Boolean(card.querySelector(".t-desc").value.trim());
+    card.querySelector(".t-kw-label").textContent = t(described ? "topic_kw_opt" : "topic_kw");
+    // Limiting the AI to keyword hits needs both.
+    card.querySelector(".t-ai-only-row").hidden = card.querySelector(".t-veto-row").hidden =
+      !(described && lines(card.querySelector(".t-kw").value).length);
+  };
+  card.querySelector(".t-desc").oninput = kwLabel;
+  card.querySelector(".t-kw").oninput = kwLabel;
+  kwLabel();
+  card.relabel = kwLabel;
+  card.querySelector(".t-ex").value = (topic.exclude ?? []).join("\n");
+  card.dataset.extra = JSON.stringify(topic);
+  card.keys = new Set(keys);
+  card.querySelector("button.link").onclick = () => {
+    const name = card.querySelector(".t-name").value.trim();
+    if (confirm(name ? t("confirm_remove_topic", { name }) : t("confirm_remove_topic_unnamed"))) card.remove();
+  };
+  $("topics").append(card);
+  renderTopicGroups();
+}
+
+// ---- Zalo: find the chat id by asking the API who wrote to the bot ----
+
+let zaloChats = [], pollNote = null;
+
+function setPollNote(key, cls = "msg", vars = {}) {
+  pollNote = key ? { key, cls, vars } : null;
+  $("zalo-poll-msg").className = cls;
+  $("zalo-poll-msg").textContent = key ? t(key, vars) : "";
+}
+
+function renderZaloChats() {
+  const box = $("zalo-chats");
+  box.replaceChildren();
+  for (const chat of zaloChats) {
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "pick" + (chat.chat_id === $("zalo_chat_id").value.trim() ? " chosen" : "");
+    const kind = String(chat.type ?? "").toUpperCase() === "GROUP" ? t("poll_group") : t("poll_private");
+    const bits = [chat.name, kind, chat.text ? `“${chat.text.slice(0, 40)}”` : ""].filter(Boolean);
+    pick.append(Object.assign(document.createElement("strong"), { textContent: chat.chat_id }),
+                Object.assign(document.createElement("small"), { textContent: bits.join(" · ") }));
+    pick.onclick = () => {
+      $("zalo_chat_id").value = chat.chat_id;
+      setPollNote("poll_picked", "msg good");
+      renderZaloChats();
+    };
+    box.append(pick);
+  }
+}
+
+$("zalo-poll").onclick = async () => {
+  const button = $("zalo-poll");
+  button.disabled = true;
+  zaloChats = [];
+  renderZaloChats();
+  setPollNote("poll_waiting");
+  try {
+    ({ chats: zaloChats } = await api("/api/zalo/updates", { bot_token: $("zalo_bot_token").value.trim() }));
+    if (zaloChats.length === 1) {
+      $("zalo_chat_id").value = zaloChats[0].chat_id;
+      setPollNote("poll_one", "msg good");
+    } else {
+      setPollNote(zaloChats.length ? "poll_many" : "poll_none", "msg", { count: zaloChats.length });
+    }
+    renderZaloChats();
+  } catch (err) {
+    pollNote = null;
+    $("zalo-poll-msg").className = "msg err";
+    $("zalo-poll-msg").textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
+function syncChannels() {
+  for (const id of ["telegram", "zalo"]) $(`s-${id}`).classList.toggle("off", !$(`${id}_on`).checked);
+}
+for (const id of ["telegram", "zalo"]) $(`${id}_on`).onchange = syncChannels;
+
+function renderTopicGroups() {
+  const groups = groupRows().map((row) => ({
+    key: row.dataset.key,
+    label: row.querySelector(".g-name").value.trim() || row.querySelector(".g-id").value.trim(),
+  })).filter((g) => g.label);
+  for (const card of document.querySelectorAll(".topic")) {
+    const box = card.querySelector(".chips");
+    box.replaceChildren(Object.assign(document.createElement("span"), { textContent: t("in_groups") }));
+    if (!groups.length) box.append(Object.assign(document.createElement("span"), { className: "empty", textContent: t("add_group_above") }));
+    for (const g of groups) {
+      const chip = document.createElement("label");
+      chip.className = "chip";
+      const tick = Object.assign(document.createElement("input"), { type: "checkbox", checked: card.keys.has(g.key) });
+      tick.onchange = () => (tick.checked ? card.keys.add(g.key) : card.keys.delete(g.key));
+      chip.append(tick, g.label);
+      box.append(chip);
+    }
+  }
+}
+
+function fillForm(cfg) {
+  const tg = cfg.telegram ?? {}, b = cfg.browser ?? {}, p = cfg.poll ?? {};
+  $("telegram_on").checked = tg.enabled !== false;
+  $("bot_token").value = tg.bot_token ?? "";
+  $("chat_id").value = tg.chat_id ?? "";
+  $("send_photos").checked = tg.send_photos ?? true;
+  $("max_photos").value = tg.max_photos ?? 10;
+  const zl = cfg.zalo ?? {};
+  $("zalo_on").checked = zl.enabled !== false;
+  $("zalo_bot_token").value = zl.bot_token ?? "";
+  $("zalo_chat_id").value = zl.chat_id ?? "";
+  $("zalo_send_photos").checked = zl.send_photos ?? true;
+  $("zalo_max_photos").value = zl.max_photos ?? 3;
+  $("exclude").value = (cfg.exclude ?? []).join("\n");
+  const ai = cfg.ai ?? {};
+  $("ai_base_url").value = ai.base_url ?? "";
+  $("ai_model").value = ai.model ?? "";
+  $("ai_api_key").value = ai.api_key ?? "";
+  $("ai_log_requests").checked = Boolean(ai.log_requests);
+  $("groups").replaceChildren();
+  $("topics").replaceChildren();
+  const keyOf = {};
+  for (const g of cfg.groups ?? []) keyOf[String(g.id)] = addGroupRow(g);
+  if (!(cfg.groups ?? []).length) addGroupRow();
+  syncChannels();
+  for (const t of cfg.topics ?? []) addTopic(t, (t.groups ?? []).map((id) => keyOf[String(id)]).filter(Boolean));
+  if (!(cfg.topics ?? []).length) addTopic({}, groupRows().map((row) => row.dataset.key));
+  $("interval_minutes").value = p.interval_minutes ?? 20;
+  $("jitter_minutes").value = p.jitter_minutes ?? 5;
+  $("max_post_age_hours").value = p.max_post_age_hours ?? "";
+  const [start, end] = (p.active_hours ?? "").split("-").map((s) => s.trim());
+  $("active_on").checked = Boolean(p.active_hours);
+  $("active_start").value = start || "07:00";
+  $("active_end").value = end || "23:30";
+  $("notify_on_first_scan").checked = Boolean(p.notify_on_first_scan);
+  $("window_mode").value = b.headless ? "headless" : b.virtual_display ? "hidden" : "visible";
+  $("scrolls").value = b.scrolls ?? 4;
+  const s = b.scrolling ?? {};
+  const [pauseMin, pauseMax] = s.read_pause_seconds ?? [5, 12];
+  const [backMin, backMax] = s.scroll_back_px ?? [100, 400];
+  $("count_jitter").value = s.count_jitter ?? 1;
+  $("read_pause_chance").value = Math.round((s.read_pause_chance ?? 0.15) * 100);
+  $("read_pause_min").value = pauseMin;
+  $("read_pause_max").value = pauseMax;
+  $("scroll_back_chance").value = Math.round((s.scroll_back_chance ?? 0.2) * 100);
+  $("scroll_back_min").value = backMin;
+  $("scroll_back_max").value = backMax;
+}
+
+function readForm() {
+  // Start from the loaded YAML so settings without a field here (channel, delays...) survive.
+  const cfg = structuredClone(raw);
+  cfg.telegram = {
+    ...(cfg.telegram ?? {}),
+    bot_token: $("bot_token").value.trim(),
+    chat_id: $("chat_id").value.trim(),
+    send_photos: $("send_photos").checked,
+    max_photos: Number($("max_photos").value),
+  };
+  if ($("telegram_on").checked) delete cfg.telegram.enabled;
+  else cfg.telegram.enabled = false;
+  const zalo = {
+    ...(cfg.zalo ?? {}),
+    bot_token: $("zalo_bot_token").value.trim(),
+    chat_id: $("zalo_chat_id").value.trim(),
+    send_photos: $("zalo_send_photos").checked,
+    max_photos: Number($("zalo_max_photos").value),
+  };
+  if ($("zalo_on").checked) delete zalo.enabled;
+  else zalo.enabled = false;
+  if (zalo.bot_token || zalo.chat_id) cfg.zalo = zalo;
+  else delete cfg.zalo;
+  cfg.exclude = lines($("exclude").value);
+  const ai = { ...(cfg.ai ?? {}), base_url: $("ai_base_url").value.trim(), model: $("ai_model").value.trim(),
+               api_key: $("ai_api_key").value.trim() };
+  if (!ai.api_key) delete ai.api_key;
+  if ($("ai_log_requests").checked) ai.log_requests = true;
+  else delete ai.log_requests;
+  if (ai.base_url || ai.model || ai.api_key) cfg.ai = ai;
+  else delete cfg.ai;
+  const idOf = {};
+  cfg.groups = groupRows().map((row) => {
+    const prev = JSON.parse(row.dataset.extra || "{}");
+    const g = { ...prev, id: row.querySelector(".g-id").value.trim(), name: row.querySelector(".g-name").value.trim() };
+    if (row.querySelector(".g-kind").value === "profile") g.kind = "profile";
+    else delete g.kind;
+    // Profiles notify for every post unless told otherwise; groups only when asked.
+    const all = row.querySelector(".g-all").checked;
+    if (all === (g.kind === "profile")) delete g.notify_all;
+    else g.notify_all = all;
+    if (!g.name) delete g.name;
+    idOf[row.dataset.key] = g.id;
+    return g;
+  }).filter((g) => g.id);
+  cfg.topics = [...document.querySelectorAll(".topic")].map((card) => ({
+    ...JSON.parse(card.dataset.extra || "{}"),
+    name: card.querySelector(".t-name").value.trim(),
+    active: card.querySelector(".t-on").checked ? undefined : false,
+    description: card.querySelector(".t-desc").value.trim() || undefined,
+    keywords: lines(card.querySelector(".t-kw").value),
+    exclude: lines(card.querySelector(".t-ex").value),
+    ai_keyword_matches_only: (!card.querySelector(".t-ai-only-row").hidden && card.querySelector(".t-ai-only").checked) || undefined,
+    ai_can_veto: (!card.querySelector(".t-veto-row").hidden && card.querySelector(".t-veto").checked) || undefined,
+    // In page order, skipping groups that were removed or left without an id.
+    groups: groupRows().map((row) => row.dataset.key).filter((k) => card.keys.has(k) && idOf[k]).map((k) => idOf[k]),
+  })).filter((t) => t.name || t.keywords.length || t.description);
+  const p = (cfg.poll = { ...(cfg.poll ?? {}) });
+  p.interval_minutes = Number($("interval_minutes").value);
+  p.jitter_minutes = Number($("jitter_minutes").value);
+  p.max_post_age_hours = $("max_post_age_hours").value === "" ? null : Number($("max_post_age_hours").value);
+  if ($("active_on").checked) p.active_hours = `${$("active_start").value}-${$("active_end").value}`;
+  else delete p.active_hours;
+  p.notify_on_first_scan = $("notify_on_first_scan").checked;
+  const mode = $("window_mode").value;
+  cfg.browser = {
+    ...(cfg.browser ?? {}),
+    headless: mode === "headless",
+    virtual_display: mode === "hidden",
+    scrolls: Number($("scrolls").value),
+  };
+  const num = (id) => Number($(id).value);
+  cfg.browser.scrolling = {
+    ...(cfg.browser.scrolling ?? {}),
+    count_jitter: num("count_jitter"),
+    read_pause_chance: num("read_pause_chance") / 100,
+    read_pause_seconds: [num("read_pause_min"), num("read_pause_max")],
+    scroll_back_chance: num("scroll_back_chance") / 100,
+    scroll_back_px: [num("scroll_back_min"), num("scroll_back_max")],
+  };
+  const mainProfile = $("main_profile").value;
+  if (mainProfile) {
+    cfg.browser.main_profile = mainProfile;
+    // Cookies from Google Chrome can only be read by Google Chrome.
+    if (!String(cfg.browser.channel ?? "").startsWith("chrome")) cfg.browser.channel = "chrome";
+  } else {
+    delete cfg.browser.main_profile;
+  }
+  return cfg;
+}
+
+let profiles = [];
+
+function renderProfiles(selected) {
+  const sel = $("main_profile");
+  sel.replaceChildren(new Option(t("profile_separate"), ""));
+  for (const p of profiles) sel.append(new Option(t("profile_item", p), p.dir));
+  if (selected && !profiles.some((p) => p.dir === selected)) sel.append(new Option(t("profile_missing", { dir: selected }), selected));
+  sel.value = selected || "";
+}
+
+async function loadProfiles(selected) {
+  profiles = await api("/api/chrome-profiles").catch(() => []);
+  renderProfiles(selected);
+}
+
+const usesMainProfile = () => Boolean(raw.browser?.main_profile);
+
+function updateLoginButton() {
+  $("btn-login").dataset.i18n = usesMainProfile() ? "btn_login_check" : "btn_login";
+  $("btn-login").textContent = t($("btn-login").dataset.i18n);
+}
+
+async function loadConfig() {
+  const data = await api("/api/config");
+  raw = data.config;
+  // Xvfb only exists on Linux; on Windows and macOS headless is the way to hide the browser.
+  $("window_mode").querySelector('option[value="hidden"]').hidden = !data.hidden_window;
+  fillForm(raw);
+  await loadProfiles(raw.browser?.main_profile);
+  updateLoginButton();
+  setPathNote(data.exists ? "path_saved" : "path_new", { path: data.path });
+}
+
+// Notes that state which message is showing, so a language switch can redraw them.
+let pathNote = null, saveNote = null;
+function setPathNote(key, vars = {}) {
+  pathNote = { key, vars };
+  $("config-path").textContent = t(key, vars);
+}
+function setSaveNote(key, cls = "msg") {
+  saveNote = { key, cls };
+  $("save-msg").className = cls;
+  $("save-msg").textContent = key ? t(key) : "";
+}
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  setSaveNote("saving");
+  try {
+    const cfg = readForm();
+    const res = await api("/api/config", cfg);
+    raw = cfg;
+    updateLoginButton();
+    setSaveNote(res.restart_needed ? "saved_restart" : "saved", "msg good");
+    setPathNote("path_after_save");
+  } catch (err) {
+    saveNote = null;
+    $("save-msg").className = "msg err"; $("save-msg").textContent = err.message;
+  }
+};
+
+$("add-group").onclick = () => addGroupRow();
+$("add-topic").onclick = () => addTopic();
+for (const [button, input] of [["toggle-token", "bot_token"], ["toggle-zalo-token", "zalo_bot_token"], ["toggle-ai-key", "ai_api_key"]]) {
+  $(button).onclick = () => {
+    const show = $(input).type === "password";
+    $(input).type = show ? "text" : "password";
+    $(button).dataset.i18n = show ? "hide" : "show";
+    $(button).textContent = t($(button).dataset.i18n);
+  };
+}
+
+// ---- session controls ----
+
+const LABELS = {
+  run: "st_run", "dry-run": "st_dry", login: "st_login",
+  "test-notify": "st_test_notify", resend: "st_resend", "test-ai": "st_test_ai",
+};
+const ACTIONS = ["run", "dry-run", "login", "test-notify", "test-ai", "resend"];
+
+function describe(s) {
+  if (s.running && s.kind === "login" && usesMainProfile()) return [t("st_login_check"), "busy"];
+  if (s.running) return [LABELS[s.kind] ? t(LABELS[s.kind]) : s.kind, "busy"];
+  if (s.exit_code === null || s.exit_code === undefined) return [t("st_idle"), "idle"];
+  if (s.exit_code === 2) return [t("st_not_logged_in"), "bad"];
+  if (s.exit_code === 0) return [t(s.kind === "run" ? "st_stopped" : "st_finished"), "ok"];
+  if (s.exit_code === 130 || s.exit_code === -2) return [t("st_stopped"), "idle"];
+  return [t("st_failed", { code: s.exit_code }), "bad"];
+}
+
+let lastStatus = null;
+
+function render(s) {
+  lastStatus = s;
+  const [label, cls] = describe(s);
+  $("state").textContent = label;
+  $("state").className = `pill ${cls}`;
+  for (const kind of ACTIONS) $(`btn-${kind}`).disabled = s.running;
+  $("btn-stop").disabled = !s.running;
+  $("login-notice").hidden = !(s.running && s.kind === "login" && !usesMainProfile());
+}
+
+function appendLog(entries) {
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  for (const { text } of entries) {
+    const span = document.createElement("span");
+    if (/ ERROR |Traceback|^\[exited with code [1-9]/.test(text)) span.className = "e";
+    else if (/ WARNING /.test(text)) span.className = "w";
+    else if (/^\$ |^\[/.test(text)) span.className = "c";
+    span.textContent = text + "\n";
+    log.append(span);
+  }
+  while (log.childNodes.length > 2000) log.firstChild.remove();
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+async function poll() {
+  try {
+    const s = await api(`/api/status?after=${cursor}`);
+    cursor = s.cursor;
+    appendLog(s.lines);
+    render(s);
+  } catch {
+    $("state").textContent = t("unreachable");
+    $("state").className = "pill bad";
+  }
+}
+
+async function act(path, body = {}) {
+  try { await api(path, body); }
+  catch (err) { appendLog([{ text: `[${err.message}]` }]); }
+  poll();
+}
+
+for (const kind of ACTIONS) $(`btn-${kind}`).onclick = () => act(`/api/jobs/${kind}`);
+$("btn-stop").onclick = () => { $("btn-stop").disabled = true; act("/api/stop"); };
+$("btn-login-done").onclick = () => act("/api/login/done");
+$("clear-log").onclick = () => $("log").replaceChildren();
+
+const toTop = $("to-top");
+toTop.onclick = () => window.scrollTo({
+  top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+});
+addEventListener("scroll", () => { toTop.hidden = window.scrollY < 400; }, { passive: true });
+
+function setLang(next) {
+  lang = next;
+  try { localStorage.setItem("fbwatcher.lang", lang); } catch {}
+  document.documentElement.lang = lang;
+  $("lang").value = lang;
+  translate();
+  for (const card of document.querySelectorAll(".topic")) card.relabel();
+  renderTopicGroups();
+  renderZaloChats();
+  if (pollNote) setPollNote(pollNote.key, pollNote.cls, pollNote.vars);
+  renderProfiles($("main_profile").value);
+  updateLoginButton();
+  if (lastStatus) render(lastStatus);
+  if (pathNote) setPathNote(pathNote.key, pathNote.vars);
+  if (saveNote) setSaveNote(saveNote.key, saveNote.cls);
+}
+$("lang").onchange = () => setLang($("lang").value);
+
+translate();
+document.documentElement.lang = lang;
+$("lang").value = lang;
+$("state").textContent = t("loading");
+loadConfig().catch((err) => appendLog([{ text: t("load_failed", { err: err.message }) }]));
+poll();
+setInterval(poll, 1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fbwatcher-ui",
+      "runtimeExecutable": ".venv/bin/fbwatcher",
+      "runtimeArgs": ["ui", "--no-open", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

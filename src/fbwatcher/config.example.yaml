@@ -1,0 +1,94 @@
+# Copy to config.yaml and edit. ${VAR} values are read from the environment.
+# Relative paths are resolved against this file's directory.
+
+telegram:
+  enabled: true                      # false switches Telegram off without deleting its settings
+  bot_token: ${TELEGRAM_BOT_TOKEN}   # from @BotFather
+  chat_id: ${TELEGRAM_CHAT_ID}       # your user id (ask @userinfobot) or a group chat id
+  send_photos: true                  # attach the post's photos as an album
+  max_photos: 10                     # 1-10; Telegram albums hold at most 10
+
+# Optional: also (or instead) notify through a Zalo bot. Create one in Zalo Bot Creator, message it
+# once, then press "Check for messages" in the UI's Zalo card to find your chat id (or read
+# result.message.chat.id from https://bot-api.zaloplatforms.com/bot<TOKEN>/getUpdates). At least one of telegram and zalo is needed.
+# zalo:
+#   enabled: true                    # false switches Zalo off without deleting its settings
+#   bot_token: ${ZALO_BOT_TOKEN}
+#   chat_id: ${ZALO_CHAT_ID}
+#   send_photos: true                # photos are sent one message each, as links Zalo fetches
+#   max_photos: 3                    # 1-10
+
+browser:
+  profile_dir: data/browser-profile  # holds your Facebook login; keep it private
+  headless: false                    # headed is less likely to be flagged than headless
+  virtual_display: false             # true: keep it headed but on an invisible screen (needs xvfb)
+  scrolls: 4                         # scrolls per group page; each loads a few more posts
+  scrolling:                         # randomness so group visits don't all look alike
+    count_jitter: 1                  # scrolls per visit vary by up to this much either way
+    read_pause_chance: 0.15          # chance (0-1) a scroll is followed by a longer pause...
+    read_pause_seconds: [5, 12]      # ...of this many seconds, instead of the usual 2-4.5
+    scroll_back_chance: 0.2          # chance (0-1) a scroll is followed by scrolling back up...
+    scroll_back_px: [100, 400]       # ...by this many pixels
+  channel: chrome                    # installed Google Chrome; falls back to bundled Chromium
+  # user_agent: "Mozilla/5.0 ..."    # headless already sends Chrome's usual one; rarely needed
+  # cdp_url: http://127.0.0.1:9222   # attach to a Chrome you started yourself (see README)
+  # main_profile: Default            # reuse the Facebook login from your everyday Chrome profile
+                                     # (folder name under ~/.config/google-chrome; see README)
+
+poll:
+  interval_minutes: 20               # pause after each full pass over all groups
+  jitter_minutes: 5                  # +/- random offset on that pause
+  group_delay_seconds: [15, 45]      # random pause between groups
+  active_hours: "07:00-23:30"        # optional; remove to watch around the clock
+  max_post_age_hours: 48             # don't notify for older posts that resurface
+  notify_on_first_scan: false        # first scan of a group only records existing posts
+
+storage:
+  db_path: data/fbwatcher.db
+
+# Needed only for topics with a description. Any OpenAI-compatible API works.
+# The text of new posts in those topics' groups is sent to it.
+# ai:
+#   base_url: https://api.openai.com/v1      # Ollama: http://localhost:11434/v1
+#   model: gpt-4o-mini
+#   api_key: ${OPENAI_API_KEY}               # leave out for local servers
+#   max_chars: 3000                          # longer posts are cut before sending
+#   log_requests: false                      # true: log what is sent to the model and its reply
+
+groups:
+  - id: "123456789012345"            # numeric id or slug from facebook.com/groups/<id>
+    name: Example group
+  # - id: "234567890123456"
+  #   name: Another group
+  # A personal profile works the same way (you see the posts your account can see):
+  # - id: zuck                         # username from facebook.com/<username>, or a numeric id
+  #   name: Mark                       # (a pasted facebook.com/... address is fine too)
+  #   kind: profile
+  #   notify_all: true                 # default for profiles: every new post is sent, topic match or not
+
+# Each topic looks for its keywords in the groups and profiles it lists. A post matching several topics
+# is sent once, naming them all. Groups that no topic lists aren't visited.
+# A topic can also (or instead) have a description, which an AI model judges every new post
+# against. A keyword hit or a yes from the model is a match on its own. See the ai section.
+# Plain keywords match whole words, case-insensitively.
+#   - Without diacritics ("gia re") they also match accented text ("giá rẻ").
+#   - With diacritics ("bán") they match "bán" or unaccented "ban", but not "bạn".
+# Prefix with "re:" for a regular expression (matched against lowercased text).
+topics:
+  - name: Rentals
+    keywords:
+      - cho thuê
+      - "re:\\d+\\s*(tr|triệu)\\b"
+    exclude: []                      # never notify this topic for posts containing these
+    active: true                     # false pauses the topic without deleting it
+    groups: ["123456789012345"]
+  # - name: Vintage Seiko
+  #   description: Someone selling a used Seiko watch made before 2000, not straps or parts
+  #   keywords: [seiko]              # optional: matches whatever the model says
+  #   ai_keyword_matches_only: false # true: only ask the model about posts that hit a keyword
+  #   ai_can_veto: false             # true: a keyword hit the model says no to isn't sent
+  #   groups: ["123456789012345"]
+
+# A post matching any of these is never notified, whatever the topic.
+exclude:
+  - đã bán
