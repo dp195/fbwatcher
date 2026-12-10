@@ -8,7 +8,7 @@
 # and FBWATCHER_NO_START=1 to skip opening the settings page at the end.
 $ErrorActionPreference = "Stop"
 
-$Archive = "https://github.com/dp195/fbwatcher/archive/refs/heads/main.zip"
+$Repository = "https://github.com/dp195/fbwatcher"
 
 function Say($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 
@@ -19,15 +19,22 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$command failed (exit code $LASTEXITCODE)" }
 }
 
-# What to install: FBWATCHER_SOURCE, else the copy of fbwatcher this script sits in, else GitHub.
-# $PSScriptRoot is empty when the script is piped into iex.
-$project = if ($PSScriptRoot) { Join-Path $PSScriptRoot "pyproject.toml" }
+$releaseTag = $null
 if ($env:FBWATCHER_SOURCE) {
     $source = $env:FBWATCHER_SOURCE
-} elseif ($project -and (Test-Path $project) -and (Select-String -Quiet -Path $project -Pattern '^name = "fbwatcher"')) {
-    $source = $PSScriptRoot
 } else {
-    $source = "fbwatcher @ $Archive"
+    try {
+        $release = Invoke-RestMethod -TimeoutSec 15 -Uri "https://api.github.com/repos/dp195/fbwatcher/releases/latest"
+        $releaseTag = $release.tag_name
+        if ($releaseTag -cnotmatch '^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$') {
+            throw "Invalid fbwatcher release tag: $releaseTag"
+        }
+        $source = "fbwatcher @ $Repository/archive/refs/tags/$releaseTag.zip"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne 404) { throw }
+        # Allow bootstrapping before the first tagged release is published.
+        $source = "fbwatcher @ $Repository/archive/refs/heads/main.zip"
+    }
 }
 
 # uv installs Python itself, so nothing else is needed.
@@ -46,6 +53,11 @@ Invoke-Checked uv tool install --reinstall --python ">=3.10" $source
 # PowerShell turns a redirected native command's stderr into an error, hence the try.)
 try { uv tool update-shell *> $null } catch { }
 $exe = Join-Path (uv tool dir --bin) "fbwatcher.exe"
+$toolPython = Join-Path (uv tool dir) "fbwatcher\Scripts\python.exe"
+if ($releaseTag) {
+    $uvExe = (Get-Command uv -CommandType Application).Source
+    Invoke-Checked $toolPython -I -m fbwatcher.updates $releaseTag $uvExe $exe
+}
 
 # fbwatcher drives your installed Google Chrome.
 $chrome = @(
@@ -57,7 +69,7 @@ if (-not $chrome) {
     Say "Google Chrome isn't installed"
     Write-Host "fbwatcher works best with it: https://www.google.com/chrome/"
     Write-Host "Downloading a stand-in browser (Chromium) so it works in the meantime."
-    Invoke-Checked (Join-Path (uv tool dir) "fbwatcher\Scripts\python.exe") -m playwright install chromium
+    Invoke-Checked $toolPython -m playwright install chromium
 }
 
 # Shortcuts on the desktop and in the Start menu, opening the settings page in a console window.

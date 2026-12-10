@@ -9,18 +9,31 @@
 # and FBWATCHER_NO_START=1 to skip opening the settings page at the end.
 set -eu
 
-ARCHIVE="https://github.com/dp195/fbwatcher/archive/refs/heads/main.zip"
+REPOSITORY="https://github.com/dp195/fbwatcher"
 
 say() { printf '\n==> %s\n' "$*"; }
 
-# What to install: FBWATCHER_SOURCE, else the copy of fbwatcher this script sits in, else GitHub.
-here=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || here=""
+# The /latest link resolves to a tag without requiring a JSON parser before Python is installed.
+release_tag=""
 if [ -n "${FBWATCHER_SOURCE:-}" ]; then
     source=$FBWATCHER_SOURCE
-elif [ -n "$here" ] && grep -qs '^name = "fbwatcher"' "$here/pyproject.toml"; then
-    source=$here
 else
-    source="fbwatcher @ $ARCHIVE"
+    latest=$(curl -sSL --max-time 15 -o /dev/null -w '%{http_code} %{url_effective}' "$REPOSITORY/releases/latest")
+    case "$latest" in
+        "200 $REPOSITORY/releases/tag/"*)
+            release_tag=${latest##*/}
+            if ! printf '%s\n' "$release_tag" | grep -Eq '^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$'; then
+                echo "Invalid fbwatcher release tag: $release_tag" >&2
+                exit 1
+            fi
+            source="fbwatcher @ $REPOSITORY/archive/refs/tags/$release_tag.zip"
+            ;;
+        "404 "*|"200 $REPOSITORY/releases")
+            # Allow bootstrapping before the first tagged release is published.
+            source="fbwatcher @ $REPOSITORY/archive/refs/heads/main.zip"
+            ;;
+        *) echo "Could not find the latest fbwatcher release ($latest)." >&2; exit 1 ;;
+    esac
 fi
 
 # uv installs Python itself, so nothing else is needed.
@@ -37,6 +50,10 @@ say "Installing fbwatcher from $source"
 uv tool install --reinstall --python '>=3.10' "$source"
 uv tool update-shell >/dev/null 2>&1 || true  # puts `fbwatcher` on PATH in new terminals
 bin="$(uv tool dir --bin)/fbwatcher"
+tool_python="$(uv tool dir)/fbwatcher/bin/python"
+if [ -n "$release_tag" ]; then
+    "$tool_python" -I -m fbwatcher.updates "$release_tag" "$(command -v uv)" "$bin"
+fi
 
 # fbwatcher drives your installed Google Chrome.
 case "$(uname -s)" in
@@ -59,7 +76,7 @@ if [ "$chrome" = no ]; then
     say "Google Chrome isn't installed"
     echo "fbwatcher works best with it: https://www.google.com/chrome/"
     echo "Downloading a stand-in browser (Chromium) so it works in the meantime."
-    "$(uv tool dir)/fbwatcher/bin/python" -m playwright install chromium
+    "$tool_python" -m playwright install chromium
 fi
 
 # Something to double-click next time.

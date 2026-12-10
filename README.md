@@ -15,7 +15,7 @@ Facebook logs it out.
 
 You need [Google Chrome](https://www.google.com/chrome/). The installer sets up everything else,
 including Python (through [uv](https://docs.astral.sh/uv/)). It then starts the settings page, which
-you open by clicking the address it prints, and leaves a shortcut for next time. Run it again to update.
+you open by clicking the address it prints, and leaves a shortcut for next time.
 
 **Windows:** double-click `install.cmd` in a downloaded copy, or paste this into PowerShell:
 
@@ -37,6 +37,17 @@ Settings and the Facebook login are kept in your user folder: `%APPDATA%\fbwatch
 `~/Library/Application Support/fbwatcher` on macOS, `~/.config/fbwatcher` on Linux.
 `fbwatcher config-path` prints the exact file. (A `config.yaml` in the folder you run
 fbwatcher from takes precedence, as does `-c FILE`.)
+
+### Updating
+
+The installer selects the latest stable GitHub release. In Settings, use **App updates → Update and restart**
+when a new release is available. The watcher pauses while the package is replaced and resumes after
+the app restarts if it was running before. Your settings and Facebook login stay in your user folder.
+
+If the install fails, fbwatcher tries to restore the previous release. Settings shows the outcome and
+the update log location. If Settings does not reopen, run the installer again. Older installations
+can also rerun the installer to enable in-app updates. To install from a local folder or another source,
+set `FBWATCHER_SOURCE` before running the installer.
 
 To uninstall, run `uv tool uninstall fbwatcher`, delete the shortcut, and delete that folder if you
 don't want to keep your settings.

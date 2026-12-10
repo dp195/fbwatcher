@@ -44,6 +44,27 @@ def test_job_runs_streams_output_and_stops():
     assert jobs.stop() is False
 
 
+def test_update_blocks_new_jobs_until_cancelled():
+    jobs = JobManager(_python("import time; print('ready', flush=True); time.sleep(30)"))
+    jobs.start("run")
+    try:
+        assert _wait_for(lambda: "ready" in _texts(jobs))
+        assert jobs.begin_update() is True
+        with pytest.raises(JobError, match="already updating"):
+            jobs.begin_update()
+        with pytest.raises(JobError, match="is updating"):
+            jobs.start("dry-run")
+    finally:
+        jobs.cancel_update()
+        jobs.stop()
+    cursor = jobs.status()["cursor"]
+    jobs.start("dry-run")
+    try:
+        assert _wait_for(lambda: any(line["text"] == "ready" for line in jobs.status(after=cursor)["lines"]))
+    finally:
+        jobs.stop()
+
+
 def test_login_job_continues_on_enter():
     jobs = JobManager(_python("input(); print('got it')"))
     jobs.start("login")
@@ -85,6 +106,23 @@ def _request(srv, method, path, body=None, headers=None):
     payload = resp.read()
     conn.close()
     return resp.status, payload
+
+
+def test_update_rejects_foreign_origin_and_handles_helper_failure(server, monkeypatch):
+    from fbwatcher.updates import UpdateError
+
+    def fail(*args):
+        raise UpdateError("The update helper did not start.")
+
+    server.restart_args = ["ui"]
+    monkeypatch.setattr(server.updates, "start", fail)
+    path = "/api/update/install"
+    assert _request(server, "POST", path, {"tag": "v2.0.0"}, {"Origin": "https://example.com"})[0] == 403
+    status, body = _request(server, "POST", path, {"tag": "v2.0.0"})
+    assert status == 409
+    assert "helper did not start" in json.loads(body)["error"]
+    assert server.jobs.begin_update() is False
+    server.jobs.cancel_update()
 
 
 def test_serves_page_and_example_config(server):

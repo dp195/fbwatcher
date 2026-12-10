@@ -115,6 +115,18 @@
   </header>
 
   <section>
+    <h2 data-i18n="updates">App updates</h2>
+    <p id="update-state" class="desc" role="status" data-i18n="update_checking">Checking GitHub…</p>
+    <div class="row">
+      <button id="update-check" data-i18n="update_check">Check for updates</button>
+      <button id="update-install" class="primary" data-i18n="update_install" hidden>Update and restart</button>
+      <a id="update-notes" data-i18n="update_notes" target="_blank" rel="noopener" hidden>Release notes</a>
+      <a id="update-installer" data-i18n="update_installer" target="_blank" rel="noopener" hidden>Installer instructions</a>
+    </div>
+    <p id="update-result" class="hint" role="status" hidden></p>
+  </section>
+
+  <section>
     <h2 data-i18n="session">Session</h2>
     <div class="row">
       <button id="btn-run" class="primary" data-i18n="btn_run">Start watching</button>
@@ -324,6 +336,16 @@ async function api(path, body) {
 
 const STRINGS = {
   en: {
+    updates: "App updates", update_check: "Check for updates", update_install: "Update and restart",
+    update_notes: "Release notes", update_installer: "Installer instructions",
+    update_checking: "Checking GitHub…", update_installed: "Installed version: {version}.",
+    update_available: "Installed version: {version}. Version {latest} is available.",
+    update_current: "Version {version} is up to date.", update_none: "No stable release is available on GitHub yet.",
+    update_unknown: "Installed version is unavailable.",
+    update_confirm: "Install version {latest} and restart fbwatcher? Save any settings changes before continuing.",
+    update_working: "Installing the update and restarting fbwatcher…", update_updated: "The update was installed.",
+    update_recovered: "The update failed and the previous version was restored. Log: {log}",
+    update_failed: "fbwatcher did not restart. Open the app from its shortcut or rerun the installer. Log: {log}",
     back_to_top: "Back to top",
     poll_title: "Find your chat ID",
     poll_hint: "Message your bot in Zalo first, then check for messages: fbwatcher asks the Zalo API who wrote to it, and you pick your chat. This needs the bot token above, and a bot with no webhook set.",
@@ -410,6 +432,16 @@ const STRINGS = {
     st_stopped: "Stopped", st_finished: "Finished", st_failed: "Failed (exit {code}) — see log",
   },
   vi: {
+    updates: "Cập nhật ứng dụng", update_check: "Kiểm tra bản cập nhật", update_install: "Cập nhật và khởi động lại",
+    update_notes: "Ghi chú phát hành", update_installer: "Hướng dẫn cài đặt",
+    update_checking: "Đang kiểm tra GitHub…", update_installed: "Phiên bản đã cài: {version}.",
+    update_available: "Phiên bản đã cài: {version}. Đã có phiên bản {latest}.",
+    update_current: "Phiên bản {version} đã được cập nhật.", update_none: "Chưa có bản phát hành ổn định trên GitHub.",
+    update_unknown: "Không xác định được phiên bản đã cài.",
+    update_confirm: "Cài đặt phiên bản {latest} và khởi động lại fbwatcher? Hãy lưu các thay đổi cài đặt trước khi tiếp tục.",
+    update_working: "Đang cài bản cập nhật và khởi động lại fbwatcher…", update_updated: "Đã cài đặt bản cập nhật.",
+    update_recovered: "Cập nhật thất bại. Đã khôi phục phiên bản trước. Nhật ký: {log}",
+    update_failed: "fbwatcher chưa khởi động lại. Hãy mở ứng dụng từ lối tắt hoặc chạy lại trình cài đặt. Nhật ký: {log}",
     back_to_top: "Lên đầu trang",
     poll_title: "Tìm chat ID",
     poll_hint: "Hãy nhắn cho bot của bạn trên Zalo trước, rồi bấm kiểm tra tin nhắn: fbwatcher sẽ hỏi API Zalo xem ai đã nhắn cho bot, và bạn chọn cuộc trò chuyện của mình. Cần mã bot ở trên, và bot chưa đặt webhook.",
@@ -943,6 +975,79 @@ async function poll() {
   }
 }
 
+let updateState, updatePending, updateError;
+
+function renderUpdate() {
+  const state = updateState;
+  const versions = { version: state?.installed, latest: state?.latest };
+  let message = t("update_checking");
+  if (updatePending) message = t("update_working");
+  else if (state) {
+    if (state.available) message = t("update_available", versions);
+    else if (state.installed && state.latest) message = t("update_current", versions);
+    else if (state.installed) {
+      message = t("update_installed", versions);
+      if (!state.error) message += ` ${t("update_none")}`;
+    } else message = t("update_unknown");
+  }
+  $("update-state").textContent = [message, updateError || state?.error].filter(Boolean).join(" ");
+  $("update-check").disabled = Boolean(updatePending);
+  $("update-install").hidden = !state?.available || !state.eligible;
+  $("update-install").disabled = Boolean(updatePending);
+  $("update-notes").hidden = !state?.notes;
+  if (state?.notes) $("update-notes").href = state.notes;
+  $("update-installer").hidden = !state || state.eligible;
+  if (state) $("update-installer").href = state.installer;
+  const result = state?.result;
+  $("update-result").hidden = !result?.state || Boolean(updatePending);
+  if (result?.state) {
+    const key = { updated: "update_updated", recovered: "update_recovered" }[result.state] || "update_failed";
+    $("update-result").textContent = t(key, { log: result.log });
+  }
+}
+
+async function checkUpdate(force = false) {
+  $("update-check").disabled = true;
+  $("update-install").disabled = true;
+  updateError = "";
+  try {
+    updateState = force ? await api("/api/update/check", {}) : await api("/api/update");
+  } catch (err) { updateError = err.message; }
+  renderUpdate();
+}
+
+$("update-check").onclick = () => checkUpdate(true);
+$("update-install").onclick = async () => {
+  if (!confirm(t("update_confirm", { latest: updateState.latest }))) return;
+  updateError = "";
+  updatePending = true;
+  renderUpdate();
+  let accepted;
+  try {
+    accepted = await api("/api/update/install", { tag: updateState.tag });
+  } catch (err) {
+    updatePending = false;
+    updateError = err.message;
+    renderUpdate();
+    return;
+  }
+  const deadline = Date.now() + 450_000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    try {
+      const result = await api("/api/update/result");
+      if (result.id === accepted.id) {
+        window.location.reload();
+        return;
+      }
+    } catch { /* The old server has shut down. Wait for the new one. */ }
+  }
+  updatePending = false;
+  updateState.available = false;
+  updateState.result = { state: "failed", log: accepted.log };
+  renderUpdate();
+};
+
 async function act(path, body = {}) {
   try { await api(path, body); }
   catch (err) { appendLog([{ text: `[${err.message}]` }]); }
@@ -975,6 +1080,7 @@ function setLang(next) {
   if (lastStatus) render(lastStatus);
   if (pathNote) setPathNote(pathNote.key, pathNote.vars);
   if (saveNote) setSaveNote(saveNote.key, saveNote.cls);
+  renderUpdate();
 }
 $("lang").onchange = () => setLang($("lang").value);
 
@@ -984,6 +1090,7 @@ $("lang").value = lang;
 $("state").textContent = t("loading");
 loadConfig().catch((err) => appendLog([{ text: t("load_failed", { err: err.message }) }]));
 poll();
+checkUpdate();
 setInterval(poll, 1500);
 </script>
 </body>

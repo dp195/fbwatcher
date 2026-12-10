@@ -199,7 +199,7 @@ def cmd_config_path(cfg: Config | None, args: argparse.Namespace) -> int:
 def cmd_ui(cfg: Config | None, args: argparse.Namespace) -> int:
     from fbwatcher.ui import serve
 
-    return serve(args.config, args.port, open_browser=args.open)
+    return serve(args.config, args.port, open_browser=args.open, verbose=args.verbose)
 
 
 def build_parser() -> argparse.ArgumentParser:

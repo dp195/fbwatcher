@@ -30,6 +30,7 @@ from fbwatcher.chrome_profile import list_profiles
 from fbwatcher.config import ConfigError, expand_env, load_config, upgrade_raw
 from fbwatcher.display import is_supported as hidden_window_supported
 from fbwatcher.notifier import NotifyError, zalo_chats
+from fbwatcher.updates import PendingUpdate, UpdateError, UpdateManager
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,8 @@ class JobManager:
     def __init__(self, command_for: Callable[[str], list[str]], max_lines: int = 2000):
         self._command_for = command_for
         self._lock = threading.Lock()
+        self._stop_lock = threading.Lock()
+        self._updating = False
         self._log_lock = threading.Lock()
         self._proc: subprocess.Popen[str] | None = None
         self._kind: str | None = None
@@ -98,6 +101,8 @@ class JobManager:
 
     def start(self, kind: str) -> None:
         with self._lock:
+            if self._updating:
+                raise JobError("fbwatcher is updating")
             if self._running():
                 raise JobError(f"{self._kind} is already running; stop it first")
             cmd = self._command_for(kind)
@@ -135,20 +140,32 @@ class JobManager:
             self._proc.stdin.write("\n")
             self._proc.stdin.flush()
 
-    def stop(self, timeout: float = 20) -> bool:
+    def begin_update(self) -> bool:
         with self._lock:
-            proc = self._proc if self._running() else None
-        if proc is None:
-            return False
-        self._append("[stopping…]")
-        # An interrupt lets the child close the browser cleanly; kill its whole tree if it hangs.
-        _interrupt(proc)
-        try:
-            proc.wait(timeout)
-        except subprocess.TimeoutExpired:
-            _kill_tree(proc)
-            proc.wait()
-        return True
+            if self._updating:
+                raise JobError("fbwatcher is already updating")
+            self._updating = True
+            return self._running() and self._kind == "run"
+
+    def cancel_update(self) -> None:
+        with self._lock:
+            self._updating = False
+
+    def stop(self, timeout: float = 20) -> bool:
+        with self._stop_lock:
+            with self._lock:
+                proc = self._proc if self._running() else None
+            if proc is None:
+                return False
+            self._append("[stopping…]")
+            # An interrupt lets the child close the browser cleanly; kill its whole tree if it hangs.
+            _interrupt(proc)
+            try:
+                proc.wait(timeout)
+            except subprocess.TimeoutExpired:
+                _kill_tree(proc)
+                proc.wait()
+            return True
 
     def running_kind(self) -> str | None:
         with self._lock:
@@ -204,10 +221,24 @@ class UIServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.config = config
         self.jobs = jobs
+        self.updates = UpdateManager()
+        self.pending_update: PendingUpdate | None = None
+        self.restart_args: list[str] = []
         bound = self.server_address[1]
         self.allowed_hosts = {f"127.0.0.1:{bound}", f"localhost:{bound}"}
         self.allowed_origins = {f"http://{h}" for h in self.allowed_hosts}
         self.page = resources.files("fbwatcher").joinpath("ui.html").read_bytes()
+
+    def prepare_update(self, tag: object) -> dict:
+        if not self.restart_args:
+            raise UpdateError("Self-update is only available when running fbwatcher ui.")
+        resume = self.jobs.begin_update()
+        try:
+            self.pending_update, accepted = self.updates.start(tag, self.restart_args, resume)
+        except (UpdateError, OSError):
+            self.jobs.cancel_update()
+            raise
+        return accepted
 
     @property
     def url(self) -> str:
@@ -274,6 +305,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/status":
             after = parse_qs(url.query).get("after", ["0"])[0]
             return self._json(200, self.server.jobs.status(int(after) if after.isdigit() else 0))
+        if url.path == "/api/update":
+            return self._json(200, self.server.updates.state())
+        if url.path == "/api/update/result":
+            return self._json(200, self.server.updates.result())
         self._error(404, "not found")
 
     def do_POST(self) -> None:
@@ -282,6 +317,15 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         jobs = self.server.jobs
         try:
+            if path == "/api/update/check":
+                return self._json(200, self.server.updates.state(force=True))
+            if path == "/api/update/install":
+                body = self._body()
+                accepted = self.server.prepare_update(body.get("tag") if isinstance(body, dict) else None)
+                try:
+                    return self._json(202, accepted)
+                finally:
+                    self.server.shutdown()
             if path == "/api/config":
                 self.server.config.write(self._body())
                 return self._json(200, {"ok": True, "restart_needed": jobs.running_kind() == "run"})
@@ -302,8 +346,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True})
         except (ConfigError, ValueError, TypeError) as e:
             return self._error(400, str(e))
-        except JobError as e:
+        except (JobError, UpdateError) as e:
             return self._error(409, str(e))
+        except OSError as e:
+            return self._error(500, str(e))
         except NotifyError as e:
             return self._error(502, str(e))
         self._error(404, "not found")
@@ -322,16 +368,34 @@ def make_server(config_path: Path, port: int) -> UIServer:
     return UIServer(port, config, JobManager(command_for))
 
 
-def serve(config_path: Path, port: int, open_browser: bool = False) -> int:
+def serve(config_path: Path, port: int, open_browser: bool = False, verbose: bool = False) -> int:
     server = make_server(config_path, port)
+    server.restart_args = ["-c", str(server.config.path)]
+    if verbose:
+        server.restart_args.append("--verbose")
+    server.restart_args += ["ui", "--port", str(server.server_address[1])]
+    if open_browser:
+        server.restart_args.append("--open")
     print(f"fbwatcher UI at {server.url} (Ctrl+C to quit)", flush=True)
     if open_browser:
         webbrowser.open(server.url)
     try:
+        ready_path = os.environ.pop("FBWATCHER_UPDATE_READY", "")
+        if os.environ.pop("FBWATCHER_RESUME_WATCH", "") == "1":
+            try:
+                server.jobs.start("run")
+            except (JobError, OSError) as exc:
+                log.error("Could not resume the watcher after updating: %s", exc)
+        if ready_path:
+            Path(ready_path).touch()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        server.jobs.stop()
-        server.server_close()
+        try:
+            server.jobs.stop()
+        finally:
+            server.server_close()
+    if server.pending_update:
+        server.pending_update.finish()
     return 0
