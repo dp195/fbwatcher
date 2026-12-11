@@ -159,6 +159,21 @@ def cmd_once(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def announce_update(cfg: Config, notifier: Notifier, store: Store) -> None:
+    """Tell the chat apps when a newer release is out, once per release. Never lets this stop the watcher."""
+    if not cfg.poll.notify_updates:
+        return
+    from fbwatcher.updates import notify_update
+
+    try:
+        if notify_update(notifier, store):
+            log.info("Sent an update notice")
+    except NotifyError as e:
+        log.error("Could not send the update notice: %s", e)
+    except Exception:
+        log.exception("Update check failed")
+
+
 def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
     from fbwatcher.fetcher import SessionError
 
@@ -174,6 +189,7 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
                 log.info("Outside active hours; sleeping until %s", window[0].strftime("%H:%M"))
                 time.sleep(wait)
                 continue
+            announce_update(cfg, notifier, store)
             try:
                 log.info("Done: %s", watcher.run_cycle())
             except SessionError as e:

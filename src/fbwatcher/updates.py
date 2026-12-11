@@ -25,6 +25,10 @@ REPOSITORY = "https://github.com/dp195/fbwatcher"
 LATEST_RELEASE = "https://api.github.com/repos/dp195/fbwatcher/releases/latest"
 RELEASE_TAG = re.compile(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 CACHE_SECONDS = 24 * 60 * 60
+NOTICE_EVERY = 24 * 60 * 60  # how often GitHub is asked whether a newer release is out
+NOTICE_RETRY_AFTER_ERROR = 60 * 60  # when GitHub couldn't be reached
+NOTICE_KEY = "update_notice_next_at"
+NOTICED_TAG_KEY = "update_noticed_tag"  # the last release announced, so each one is announced once
 
 
 class UpdateError(RuntimeError):
@@ -195,6 +199,38 @@ class UpdateManager:
             if isinstance(exc, UpdateError):
                 raise
             raise UpdateError(f"Could not start the update helper. {exc}") from exc
+
+
+def notify_update(notifier, store, manager: UpdateManager | None = None, now: float | None = None) -> bool:
+    """Tell the chat apps about a newer release, once per release.
+
+    GitHub is asked at most once a day. `notifier` needs a `notice(text)` method and `store` the
+    get_meta/set_meta pair; the next check and the release already announced are kept in the database,
+    so restarting doesn't repeat a message. Returns whether a message went out. A failed send raises and
+    leaves everything as it was, so the next pass tries again."""
+    now = time.time() if now is None else now
+    due = store.get_meta(NOTICE_KEY)
+    if due is not None and now < float(due):
+        return False
+    state = (manager or UpdateManager()).state(force=True)
+    if "error" in state:
+        store.set_meta(NOTICE_KEY, str(now + NOTICE_RETRY_AFTER_ERROR))
+        return False
+    if not state.get("available") or store.get_meta(NOTICED_TAG_KEY) == state["tag"]:
+        store.set_meta(NOTICE_KEY, str(now + NOTICE_EVERY))
+        return False
+    how = (
+        "Open Settings → App updates → Update and restart."
+        if state["eligible"]
+        else f"Run the installer again to update: {state['installer']}"
+    )
+    notifier.notice(
+        f"🆕 fbwatcher {state['latest']} is available (installed: {state['installed']}).\n"
+        f"{how}\nRelease notes: {state['notes']}"
+    )
+    store.set_meta(NOTICED_TAG_KEY, state["tag"])
+    store.set_meta(NOTICE_KEY, str(now + NOTICE_EVERY))
+    return True
 
 
 if __name__ == "__main__":

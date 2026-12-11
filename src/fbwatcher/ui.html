@@ -260,6 +260,7 @@
         <label class="check"><input id="active_on" type="checkbox"> <span data-i18n="active_between">Only watch between</span></label>
         <input id="active_start" type="time" style="width:auto"> <span data-i18n="and">and</span> <input id="active_end" type="time" style="width:auto">
       </div>
+      <label class="check" style="margin-top:10px"><input id="notify_updates" type="checkbox"> <span data-i18n="notify_updates">Message me when a new fbwatcher version is available</span></label>
       <label class="check" style="margin-top:10px"><input id="notify_on_first_scan" type="checkbox"> <span data-i18n="first_scan">Notify for posts already in a source the first time it's scanned</span></label>
     </section>
 
@@ -411,6 +412,7 @@ const STRINGS = {
     interval: "Pause between passes (min)", jitter: "Random ± (min)",
     max_age: "Ignore posts older than (hours)", no_limit: "no limit",
     active_between: "Only watch between", and: "and",
+    notify_updates: "Message me when a new fbwatcher version is available",
     first_scan: "Notify for posts already in a source the first time it's scanned",
     fb_login: "Facebook login", profile_separate: "Separate fbwatcher login",
     profile_item: "My Chrome profile: {name} ({dir})", profile_missing: "{dir} (not found)",
@@ -507,6 +509,7 @@ const STRINGS = {
     interval: "Nghỉ giữa các lượt quét (phút)", jitter: "Ngẫu nhiên ± (phút)",
     max_age: "Bỏ qua bài cũ hơn (giờ)", no_limit: "không giới hạn",
     active_between: "Chỉ theo dõi từ", and: "đến",
+    notify_updates: "Nhắn cho tôi khi có phiên bản fbwatcher mới",
     first_scan: "Thông báo cả những bài đã có sẵn trong nguồn ở lần quét đầu tiên",
     fb_login: "Đăng nhập Facebook", profile_separate: "Đăng nhập riêng cho fbwatcher",
     profile_item: "Hồ sơ Chrome của tôi: {name} ({dir})", profile_missing: "{dir} (không tìm thấy)",
@@ -744,6 +747,7 @@ function fillForm(cfg) {
   $("active_start").value = start || "07:00";
   $("active_end").value = end || "23:30";
   $("notify_on_first_scan").checked = Boolean(p.notify_on_first_scan);
+  $("notify_updates").checked = p.notify_updates !== false;
   $("window_mode").value = b.headless ? "headless" : b.virtual_display ? "hidden" : "visible";
   $("scrolls").value = b.scrolls ?? 4;
   const s = b.scrolling ?? {};
@@ -822,6 +826,7 @@ function readForm() {
   if ($("active_on").checked) p.active_hours = `${$("active_start").value}-${$("active_end").value}`;
   else delete p.active_hours;
   p.notify_on_first_scan = $("notify_on_first_scan").checked;
+  p.notify_updates = $("notify_updates").checked;
   const mode = $("window_mode").value;
   cfg.browser = {
     ...(cfg.browser ?? {}),

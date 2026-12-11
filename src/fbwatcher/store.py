@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS saved_posts (
     saved_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS saved_posts_saved_at ON saved_posts (saved_at DESC);
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS scanned_groups (
     group_id     TEXT PRIMARY KEY,
     last_scan_at INTEGER NOT NULL
@@ -121,6 +125,17 @@ class Store:
         if row is None:
             return None
         return row[0], row[1], _load_hits(row[2]) if row[2] else {}
+
+    def get_meta(self, key: str) -> str | None:
+        row = self._db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
 
     def has_scanned(self, group_id: str) -> bool:
         row = self._db.execute("SELECT 1 FROM scanned_groups WHERE group_id = ?", (group_id,)).fetchone()

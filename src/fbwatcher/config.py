@@ -136,6 +136,7 @@ class PollConfig:
     active_hours: tuple[time, time] | None = None
     max_post_age_hours: float | None = 48
     notify_on_first_scan: bool = False
+    notify_updates: bool = True  # say in chat, once, when a newer fbwatcher release is out
 
 
 @dataclass
@@ -463,6 +464,7 @@ def load_config(path: str | Path) -> Config:
         active_hours=_parse_hours(p["active_hours"]) if p.get("active_hours") else None,
         max_post_age_hours=float(max_age) if max_age is not None else None,
         notify_on_first_scan=bool(p.get("notify_on_first_scan", False)),
+        notify_updates=bool(p.get("notify_updates", True)),
     )
     if poll.jitter_minutes >= poll.interval_minutes:
         raise ConfigError("poll.jitter_minutes must be smaller than poll.interval_minutes")

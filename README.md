@@ -41,7 +41,9 @@ fbwatcher from takes precedence, as does `-c FILE`.)
 ### Updating
 
 The installer selects the latest stable GitHub release. In Settings, use **App updates → Update and restart**
-when a new release is available. The watcher pauses while the package is replaced and resumes after
+when a new release is available. While `fbwatcher run` (or **Start watching**) is running, it also messages you on Telegram/Zalo once
+when a newer release comes out (checked daily, one message per release); turn that off with
+**Message me when a new fbwatcher version is available** in Settings or `poll.notify_updates: false`. The watcher pauses while the package is replaced and resumes after
 the app restarts if it was running before. Your settings and Facebook login stay in your user folder.
 
 If the install fails, fbwatcher tries to restore the previous release. Settings shows the outcome and
