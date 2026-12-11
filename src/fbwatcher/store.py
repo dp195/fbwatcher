@@ -5,7 +5,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from fbwatcher.models import Hits, Match
+from fbwatcher.models import Hits, Match, Post
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS seen_posts (
@@ -14,6 +14,21 @@ CREATE TABLE IF NOT EXISTS seen_posts (
     seen_at  INTEGER NOT NULL,
     matched  TEXT
 );
+CREATE TABLE IF NOT EXISTS saved_posts (
+    post_id    TEXT PRIMARY KEY,
+    group_id   TEXT NOT NULL,
+    group_name TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    author     TEXT,
+    created_at INTEGER,
+    url        TEXT NOT NULL,
+    photos     TEXT NOT NULL,
+    topics     TEXT NOT NULL,
+    notified   INTEGER NOT NULL,
+    saved_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS saved_posts_saved_at ON saved_posts (saved_at DESC);
 CREATE TABLE IF NOT EXISTS scanned_groups (
     group_id     TEXT PRIMARY KEY,
     last_scan_at INTEGER NOT NULL
@@ -50,6 +65,47 @@ class Store:
                 "INSERT OR IGNORE INTO seen_posts (post_id, group_id, seen_at, matched) VALUES (?, ?, ?, ?)",
                 (post_id, group_id, int(time.time()), _dump_hits(matched) if matched else None),
             )
+
+    def save_post(self, post: Post, group_name: str, hits: Hits, notified: bool) -> None:
+        """Keep a matched post's content so it can be browsed later."""
+        with self._db:
+            self._db.execute(
+                "INSERT OR IGNORE INTO saved_posts (post_id, group_id, group_name, kind, text, author, created_at, "
+                "url, photos, topics, notified, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    post.post_id, post.group_id, group_name, post.kind, post.text, post.author, post.created_at,
+                    post.permalink, json.dumps(post.photos), _dump_hits(hits), int(notified), int(time.time()),
+                ),
+            )
+
+    def saved_posts(self, query: str = "", limit: int = 50, offset: int = 0) -> tuple[list[dict], int]:
+        """(newest first, total matching). `query` is a case-insensitive substring of the text, author or source name."""
+        where, args = "", []
+        if query.strip():
+            like = "%" + query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where = " WHERE text LIKE ? ESCAPE '\\' OR author LIKE ? ESCAPE '\\' OR group_name LIKE ? ESCAPE '\\'"
+            args = [like, like, like]
+        total = self._db.execute("SELECT COUNT(*) FROM saved_posts" + where, args).fetchone()[0]
+        rows = self._db.execute(
+            "SELECT post_id, group_id, group_name, kind, text, author, created_at, url, photos, topics, notified, saved_at "
+            "FROM saved_posts" + where + " ORDER BY saved_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            [*args, limit, offset],
+        ).fetchall()
+        posts = []
+        for r in rows:
+            hits = _load_hits(r[9])
+            posts.append(
+                {
+                    "post_id": r[0], "group_id": r[1], "group_name": r[2], "kind": r[3], "text": r[4],
+                    "author": r[5], "created_at": r[6], "url": r[7], "photos": json.loads(r[8]),
+                    "topics": [
+                        {"name": n, "keywords": m.keywords, "reason": m.reason, "ai_rejected": m.ai_rejected}
+                        for n, m in hits.items()
+                    ],
+                    "notified": bool(r[10]), "saved_at": r[11],
+                }
+            )
+        return posts, total
 
     def find_match(self, post_id: str | None = None) -> tuple[str, str, Hits] | None:
         """(post_id, group_id, hits) of the given post, or of the most recently matched one."""

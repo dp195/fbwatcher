@@ -49,7 +49,9 @@
   .poll .pick { text-align: left; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
   .poll .pick.chosen { border-color: var(--accent); }
   .poll .pick small { color: var(--muted); }
-  select.lang { width: auto; margin-left: auto; }
+  select.lang { width: auto; }
+  a.navlink { margin-left: auto; color: var(--accent); text-decoration: none; font-weight: 600; }
+  a.navlink:hover { text-decoration: underline; }
   section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
   .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
   .pill.idle { color: var(--muted); } .pill.busy { color: var(--accent); }
@@ -108,6 +110,7 @@
   <header>
     <h1>fbwatcher</h1>
     <span id="state" class="pill idle"></span>
+    <a class="navlink" href="/posts" data-i18n="nav_posts">Saved posts</a>
     <select id="lang" class="lang" aria-label="Language">
       <option value="en">English</option>
       <option value="vi">Tiếng Việt</option>
@@ -336,7 +339,7 @@ async function api(path, body) {
 
 const STRINGS = {
   en: {
-    updates: "App updates", update_check: "Check for updates", update_install: "Update and restart",
+    nav_posts: "Saved posts", updates: "App updates", update_check: "Check for updates", update_install: "Update and restart",
     update_notes: "Release notes", update_installer: "Installer instructions",
     update_checking: "Checking GitHub…", update_installed: "Installed version: {version}.",
     update_available: "Installed version: {version}. Version {latest} is available.",
@@ -432,7 +435,7 @@ const STRINGS = {
     st_stopped: "Stopped", st_finished: "Finished", st_failed: "Failed (exit {code}) — see log",
   },
   vi: {
-    updates: "Cập nhật ứng dụng", update_check: "Kiểm tra bản cập nhật", update_install: "Cập nhật và khởi động lại",
+    nav_posts: "Bài viết đã lưu", updates: "Cập nhật ứng dụng", update_check: "Kiểm tra bản cập nhật", update_install: "Cập nhật và khởi động lại",
     update_notes: "Ghi chú phát hành", update_installer: "Hướng dẫn cài đặt",
     update_checking: "Đang kiểm tra GitHub…", update_installed: "Phiên bản đã cài: {version}.",
     update_available: "Phiên bản đã cài: {version}. Đã có phiên bản {latest}.",

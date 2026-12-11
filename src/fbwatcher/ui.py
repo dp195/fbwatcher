@@ -30,6 +30,7 @@ from fbwatcher.chrome_profile import list_profiles
 from fbwatcher.config import ConfigError, expand_env, load_config, upgrade_raw
 from fbwatcher.display import is_supported as hidden_window_supported
 from fbwatcher.notifier import NotifyError, zalo_chats
+from fbwatcher.store import Store
 from fbwatcher.updates import PendingUpdate, UpdateError, UpdateManager
 
 log = logging.getLogger(__name__)
@@ -214,6 +215,26 @@ class ConfigFile:
         os.replace(tmp, self.path)
 
 
+def read_saved_posts(config: ConfigFile, query: str, limit: int, offset: int) -> dict[str, Any]:
+    """A page of the posts the watcher kept. Nothing is saved yet if there is no database."""
+    empty: dict[str, Any] = {"posts": [], "total": 0}
+    if not config.path.exists():
+        return empty
+    # Only the database location is needed, so don't require the rest of the settings to be valid
+    # (an unset ${TELEGRAM_BOT_TOKEN} shouldn't hide posts that are already saved).
+    raw, _ = config.read()
+    storage = raw.get("storage")
+    configured = storage.get("db_path") if isinstance(storage, dict) else None
+    db_path = Path(str(configured or "data/fbwatcher.db")).expanduser()
+    if not db_path.is_absolute():
+        db_path = config.path.parent / db_path
+    if not db_path.exists():
+        return empty
+    with Store(db_path) as store:
+        posts, total = store.saved_posts(query, limit, offset)
+    return {"posts": posts, "total": total}
+
+
 class UIServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -228,6 +249,7 @@ class UIServer(ThreadingHTTPServer):
         self.allowed_hosts = {f"127.0.0.1:{bound}", f"localhost:{bound}"}
         self.allowed_origins = {f"http://{h}" for h in self.allowed_hosts}
         self.page = resources.files("fbwatcher").joinpath("ui.html").read_bytes()
+        self.posts_page = resources.files("fbwatcher").joinpath("posts.html").read_bytes()
 
     def prepare_update(self, tag: object) -> dict:
         if not self.restart_args:
@@ -289,6 +311,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/":
             return self._send(200, self.server.page, "text/html; charset=utf-8")
+        if url.path == "/posts":
+            return self._send(200, self.server.posts_page, "text/html; charset=utf-8")
         if url.path == "/api/config":
             raw, exists = self.server.config.read()
             return self._json(
@@ -305,6 +329,19 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/status":
             after = parse_qs(url.query).get("after", ["0"])[0]
             return self._json(200, self.server.jobs.status(int(after) if after.isdigit() else 0))
+        if url.path == "/api/posts":
+            q = parse_qs(url.query)
+            num = lambda key, default, top: min(max(int(q[key][0]), 0), top) if q.get(key, [""])[0].isdigit() else default
+            try:
+                return self._json(
+                    200,
+                    read_saved_posts(self.server.config, q.get("q", [""])[0], num("limit", 20, 100), num("offset", 0, 10**9)),
+                )
+            except ConfigError as e:
+                return self._error(400, str(e))
+            except Exception as e:  # a database that can't be opened or read
+                log.exception("Could not read saved posts")
+                return self._error(500, str(e))
         if url.path == "/api/update":
             return self._json(200, self.server.updates.state())
         if url.path == "/api/update/result":

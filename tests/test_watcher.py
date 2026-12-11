@@ -87,3 +87,39 @@ def test_format_post_escapes_html():
     assert "&lt;b&gt;x&lt;/b&gt; &amp; y" in msg
     assert "A&amp;B" in msg and "G&lt;1&gt;" in msg and "T&amp;1" in msg
     assert 'href="https://www.facebook.com/groups/42/posts/1/"' in msg
+
+
+def test_matched_posts_are_saved_for_browsing(store):
+    notifier = FakeNotifier()
+    w = Watcher(_cfg(notify_on_first_scan=True, max_post_age_hours=24), store, notifier)
+    old = _post("2", "cho thuê cũ", age_hours=48)
+    new = Post("1", "42", text="cho thuê mới", author="An", photos=["https://x/p.jpg"], created_at=int(time.time()))
+    w.process(GROUP, [old, new, _post("3", "hello")], CycleStats())
+    posts, total = store.saved_posts()
+    assert total == 2  # "hello" matched nothing, so it isn't kept
+    by_id = {p["post_id"]: p for p in posts}
+    assert by_id["1"]["notified"] is True and by_id["2"]["notified"] is False
+    assert by_id["1"]["group_name"] == "Phòng trọ Q7" and by_id["1"]["author"] == "An"
+    assert by_id["1"]["photos"] == ["https://x/p.jpg"]
+    assert by_id["1"]["url"] == "https://www.facebook.com/groups/42/posts/1/"
+    assert by_id["1"]["topics"][0]["name"] == "Rentals" and by_id["1"]["topics"][0]["keywords"] == ["cho thuê"]
+
+
+def test_failed_notification_and_dry_run_save_nothing(store):
+    Watcher(_cfg(notify_on_first_scan=True), store, FakeNotifier(fail=True)).process(GROUP, [_post("1", "cho thuê")], CycleStats())
+    Watcher(_cfg(), store, None, dry_run=True).process(GROUP, [_post("2", "cho thuê")], CycleStats())
+    assert store.saved_posts() == ([], 0)
+
+
+def test_saved_posts_search_and_paging(store):
+    w = Watcher(_cfg(notify_on_first_scan=True), store, FakeNotifier())
+    w.process(GROUP, [_post(str(i), f"cho thuê phòng {i}", age_hours=1) for i in range(5)] + [_post("x", "cho thuê 100% _ok")], CycleStats())
+    assert store.saved_posts()[1] == 6
+    page, total = store.saved_posts(limit=2, offset=4)
+    assert total == 6 and len(page) == 2
+    assert store.saved_posts("phòng 3")[1] == 1
+    assert store.saved_posts("CHO TH")[1] == 6  # case-insensitive for plain letters
+    assert store.saved_posts("100%")[1] == 1  # % is literal, not a wildcard
+    assert store.saved_posts("%")[1] == 1
+    assert store.saved_posts("Q7")[1] == 6  # source name
+    assert store.saved_posts("nope") == ([], 0)

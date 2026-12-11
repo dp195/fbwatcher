@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fbwatcher: saved posts</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2026; --muted: #626b77; --border: #dde1e6;
+    --accent: #2563eb; --accent-text: #ffffff; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
+    --log-bg: #0f1419; --log-text: #d6dde6; --input-bg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #1a1f25; --text: #e6e9ed; --muted: #9aa4b0; --border: #2c333b;
+      --accent: #4c8dff; --accent-text: #0b1220; --danger: #ff6b6b; --ok: #4cc77a; --warn: #f0a640;
+      --log-bg: #0b0e12; --log-text: #cfd6df; --input-bg: #13171c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  a.navlink { color: var(--accent); text-decoration: none; font-weight: 600; }
+  a.navlink:hover { text-decoration: underline; }
+  select.lang { width: auto; margin-left: auto; }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; }
+  .desc { color: var(--muted); margin: -6px 0 12px; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  [hidden] { display: none !important; }
+  input, select { font: inherit; color: var(--text); background: var(--input-bg);
+                  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%; }
+  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.link { border: none; background: none; color: var(--muted); padding: 4px 6px; }
+  .post { border-top: 1px solid var(--border); padding: 12px 0; display: grid; gap: 6px; }
+  .post:first-child { border-top: none; }
+  .post-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 12px; color: var(--muted); }
+  .post-meta strong { color: var(--text); font-size: 13px; }
+  .post-text { white-space: pre-wrap; word-break: break-word; margin: 0; }
+  .post-text.clamped { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+  .post-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
+  .tag.rejected { color: var(--warn); border-color: var(--warn); }
+  .post-photos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .post-photos img { height: 96px; max-width: 160px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+  .post-actions { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+  .post-actions a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>fbwatcher</h1>
+    <a class="navlink" href="/" data-i18n="back_settings">← Settings</a>
+    <select id="lang" class="lang" aria-label="Language">
+      <option value="en">English</option>
+      <option value="vi">Tiếng Việt</option>
+    </select>
+  </header>
+
+  <section>
+    <div class="card-head">
+      <h2 data-i18n="posts_title">Saved posts</h2>
+      <span id="posts-count" class="hint" style="margin:0"></span>
+    </div>
+    <p class="desc" data-i18n="posts_desc">Posts that matched a topic (or came from a source that notifies for everything), newest first. Posts seen before this feature existed aren't listed.</p>
+    <div class="row" style="margin-bottom:8px">
+      <input id="posts-q" type="search" style="flex:1; min-width:200px" data-i18n-ph="posts_search" placeholder="Search text, author or source">
+      <button type="button" id="posts-refresh" data-i18n="posts_refresh">Refresh</button>
+    </div>
+    <div id="posts-list"></div>
+    <p id="posts-empty" class="hint" hidden></p>
+    <div class="row"><button type="button" id="posts-more" data-i18n="posts_more" hidden>Load more</button></div>
+  </section>
+
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) };
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json" } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+
+// ---- language ----
+
+const STRINGS = {
+  en: {
+    back_settings: "← Settings",
+    posts_title: "Saved posts", posts_search: "Search text, author or source", posts_refresh: "Refresh",
+    posts_desc: "Posts that matched a topic (or came from a source that notifies for everything), newest first. Posts seen before this feature existed aren't listed.",
+    posts_more: "Load more", posts_none: "No saved posts yet.", posts_no_results: "No saved posts match your search.",
+    posts_count: "{shown} of {total}", posts_open: "Open on Facebook", posts_expand: "Show more", posts_collapse: "Show less",
+    posts_not_sent: "not sent", posts_ai_no: "AI said no", posts_failed: "Could not load saved posts: {err}",
+    posts_no_text: "(no text)",
+  },
+  vi: {
+    back_settings: "← Cài đặt",
+    posts_title: "Bài viết đã lưu", posts_search: "Tìm theo nội dung, tác giả hoặc nguồn", posts_refresh: "Làm mới",
+    posts_desc: "Các bài khớp một chủ đề (hoặc từ nguồn báo mọi bài), mới nhất trước. Bài đã thấy trước khi có tính năng này không được liệt kê.",
+    posts_more: "Tải thêm", posts_none: "Chưa có bài viết nào được lưu.", posts_no_results: "Không có bài viết nào khớp tìm kiếm.",
+    posts_count: "{shown} / {total}", posts_open: "Mở trên Facebook", posts_expand: "Xem thêm", posts_collapse: "Thu gọn",
+    posts_not_sent: "chưa gửi", posts_ai_no: "AI từ chối", posts_failed: "Không tải được bài viết đã lưu: {err}",
+    posts_no_text: "(không có nội dung)",
+  },
+};
+
+let lang = "en";
+try { lang = localStorage.getItem("fbwatcher.lang") || ""; } catch {}
+if (!STRINGS[lang]) lang = (navigator.language || "").toLowerCase().startsWith("vi") ? "vi" : "en";
+
+const t = (key, vars = {}) =>
+  (STRINGS[lang][key] ?? STRINGS.en[key] ?? key).replace(/\{(\w+)\}/g, (all, k) => (k in vars ? vars[k] : all));
+
+// Static text carries data-i18n (text), data-i18n-html (text with <code>), data-i18n-ph, data-i18n-title.
+function translate(root = document) {
+  for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  for (const el of root.querySelectorAll("[data-i18n-html]")) el.innerHTML = t(el.dataset.i18nHtml);
+  for (const el of root.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh);
+  for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+  for (const el of root.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+}
+
+// ---- saved posts ----
+
+const POSTS_PAGE = 20;
+let postsShown = 0, postsTotal = 0, postsQuery = "", postsLoading = false, postsSeq = 0, postsErr = null;
+
+function postCard(p) {
+  const el = document.createElement("article");
+  el.className = "post";
+  const meta = document.createElement("div");
+  meta.className = "post-meta";
+  const part = (text, tag = "span") => Object.assign(document.createElement(tag), { textContent: text });
+  meta.append(part(p.group_name, "strong"));
+  if (p.author) meta.append(part(p.author));
+  meta.append(part(new Date((p.created_at || p.saved_at) * 1000).toLocaleString(lang)));
+  if (!p.notified) meta.append(part(t("posts_not_sent")));
+  el.append(meta);
+
+  const tags = document.createElement("div");
+  tags.className = "post-tags";
+  for (const topic of p.topics) {
+    if (!topic.name && !topic.keywords.length) continue;
+    const tag = document.createElement("span");
+    tag.className = "tag" + (topic.ai_rejected ? " rejected" : "");
+    tag.textContent = [topic.name, topic.keywords.join(", ")].filter(Boolean).join(": ")
+      + (topic.ai_rejected ? ` (${t("posts_ai_no")})` : "");
+    if (topic.reason) tag.title = topic.reason;
+    tags.append(tag);
+  }
+  if (tags.children.length) el.append(tags);
+
+  const text = document.createElement("p");
+  text.className = "post-text clamped";
+  text.textContent = p.text || t("posts_no_text");
+  el.append(text);
+
+  const actions = document.createElement("div");
+  actions.className = "post-actions";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "link";
+  toggle.hidden = true;
+  toggle.onclick = () => {
+    const open = text.classList.toggle("clamped");
+    toggle.textContent = t(open ? "posts_expand" : "posts_collapse");
+  };
+  toggle.textContent = t("posts_expand");
+  const link = document.createElement("a");
+  link.href = /^https:\/\//.test(p.url) ? p.url : "#";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = t("posts_open");
+  actions.append(toggle, link);
+
+  if (p.photos.length) {
+    const photos = document.createElement("div");
+    photos.className = "post-photos";
+    for (const url of p.photos) {
+      if (!/^https:\/\//.test(url)) continue;
+      const img = document.createElement("img");
+      img.src = url; img.loading = "lazy"; img.referrerPolicy = "no-referrer"; img.alt = "";
+      img.onerror = () => img.remove();
+      photos.append(img);
+    }
+    el.append(photos);
+  }
+  el.append(actions);
+  // Only offer "show more" when the text really is cut off (needs layout, so after insertion).
+  el.measure = () => { toggle.hidden = text.scrollHeight <= text.clientHeight + 1 && text.classList.contains("clamped"); };
+  return el;
+}
+
+function renderPostsMeta() {
+  $("posts-count").textContent = postsTotal ? t("posts_count", { shown: postsShown, total: postsTotal }) : "";
+  $("posts-more").hidden = postsShown >= postsTotal;
+  const empty = $("posts-empty");
+  empty.hidden = postsShown > 0 && !postsErr;
+  empty.textContent = postsErr ? t("posts_failed", { err: postsErr }) : postsShown ? "" : t(postsQuery ? "posts_no_results" : "posts_none");
+}
+
+async function loadPosts(reset) {
+  const seq = ++postsSeq;  // a newer search makes an older, slower reply irrelevant
+  if (reset) { postsShown = 0; postsQuery = $("posts-q").value.trim(); }
+  postsLoading = true;
+  try {
+    const qs = new URLSearchParams({ q: postsQuery, limit: POSTS_PAGE, offset: postsShown });
+    const data = await api(`/api/posts?${qs}`);
+    if (seq !== postsSeq) return;
+    postsErr = null;
+    if (reset) $("posts-list").replaceChildren();
+    const cards = data.posts.map(postCard);
+    $("posts-list").append(...cards);
+    cards.forEach((c) => c.measure());
+    postsShown += data.posts.length;
+    postsTotal = data.total;
+  } catch (err) {
+    if (seq !== postsSeq) return;
+    postsErr = err.message;
+    if (reset) { $("posts-list").replaceChildren(); postsTotal = 0; }
+  } finally {
+    if (seq === postsSeq) { postsLoading = false; renderPostsMeta(); }
+  }
+}
+
+let postsTimer;
+$("posts-q").oninput = () => { clearTimeout(postsTimer); postsTimer = setTimeout(() => loadPosts(true), 250); };
+$("posts-refresh").onclick = () => loadPosts(true);
+$("posts-more").onclick = () => { if (!postsLoading) loadPosts(false); };
+
+function setLang(next) {
+  lang = next;
+  try { localStorage.setItem("fbwatcher.lang", lang); } catch {}
+  document.documentElement.lang = lang;
+  $("lang").value = lang;
+  translate();
+  loadPosts(true);
+}
+$("lang").onchange = () => setLang($("lang").value);
+
+setLang(lang);
+</script>
+</body>
+</html>

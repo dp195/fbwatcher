@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fbwatcher"
-version = "0.2.0"
+version = "0.3.0"
 description = "Watch Facebook groups for keywords and notify via Telegram"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,7 +25,7 @@ fbwatcher = "fbwatcher.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fbwatcher = ["ui.html", "config.example.yaml"]
+fbwatcher = ["ui.html", "posts.html", "config.example.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

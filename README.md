@@ -102,6 +102,9 @@ underneath. Settings are
 checked before saving, and saving rewrites `config.yaml` without its comments. Changes take
 effect the next time you start watching. Quitting the UI (Ctrl+C) stops anything it started.
 
+**Saved posts** (`/posts`, linked at the top of the page) lists the posts the watcher matched, newest
+first, with search. Only posts matched since this was added are kept.
+
 The UI only listens on localhost and refuses requests from other websites. Anyone else with
 access to your user account on this machine could still open it.
 
@@ -512,4 +515,4 @@ Then look for `"post_id"` in the files under `dumps/` and adjust [src/fbwatcher/
 | `notifier.py` | Telegram messages |
 | `watcher.py` | One pass over the groups: fetch, dedupe, match each group's topics, notify |
 | `cli.py` | `login`, `once`, `run`, `test-notify`, `test-ai`, `resend`, `ui` |
-| `ui.py`, `ui.html` | Local settings page; runs the commands above as child processes |
+| `ui.py`, `ui.html`, `posts.html` | Local settings page; runs the commands above as child processes |

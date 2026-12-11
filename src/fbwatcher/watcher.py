@@ -148,6 +148,7 @@ class Watcher:
                 if hits:
                     log.info("[dry-run] %s matched %s (%d photos): %s", group.name, describe(hits) or "every post", len(post.photos), post.permalink)
                 continue
+            notified = False
             if hits and not baseline and fresh:
                 assert self._notifier
                 try:
@@ -156,6 +157,9 @@ class Watcher:
                     log.error("Notification failed, will retry next cycle: %s", e)
                     continue
                 stats.notified += 1
+                notified = True
+            if hits:
+                self._store.save_post(post, group.name, hits, notified)
             self._store.mark_seen(post.post_id, group.id, hits)
         if not self._dry_run:
             self._store.mark_scanned(group.id)

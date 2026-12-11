@@ -244,3 +244,31 @@ def test_zalo_updates_endpoint(server, monkeypatch):
     assert _request(server, "POST", "/api/zalo/updates", body={"bot_token": "${NOPE_NOT_SET}"})[0] == 400
     assert _request(server, "POST", "/api/zalo/updates", body="oops")[0] == 400
     assert _request(server, "POST", "/api/zalo/updates", body={"bot_token": "x"}, headers={"Origin": "https://evil.example"})[0] == 403
+
+
+def test_serves_saved_posts_page(server):
+    status, body = _request(server, "GET", "/posts")
+    assert status == 200 and b"/api/posts" in body
+    assert b'href="/posts"' in _request(server, "GET", "/")[1]
+    assert _request(server, "GET", "/posts", headers={"Host": "evil.example"})[0] == 403
+
+
+def test_posts_endpoint_empty_then_lists_saved_posts(server, tmp_path):
+    from fbwatcher.models import Match, Post
+    from fbwatcher.store import Store
+
+    assert json.loads(_request(server, "GET", "/api/posts")[1]) == {"posts": [], "total": 0}  # no config yet
+    cfg = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    cfg["storage"] = {"db_path": str(tmp_path / "posts.db")}
+    assert _request(server, "POST", "/api/config", cfg)[0] == 200
+    assert json.loads(_request(server, "GET", "/api/posts")[1]) == {"posts": [], "total": 0}  # no database yet
+
+    with Store(tmp_path / "posts.db") as store:
+        for i in range(3):
+            store.save_post(Post(str(i), "42", text=f"hello {i}", created_at=1), "G", {"T": Match(["hello"])}, True)
+    status, body = _request(server, "GET", "/api/posts?limit=2&offset=0")
+    data = json.loads(body)
+    assert status == 200 and data["total"] == 3 and [p["post_id"] for p in data["posts"]] == ["2", "1"]
+    assert json.loads(_request(server, "GET", "/api/posts?q=hello+0")[1])["total"] == 1
+    assert json.loads(_request(server, "GET", "/api/posts?limit=abc&offset=-5")[1])["total"] == 3
+    assert _request(server, "GET", "/api/posts", headers={"Host": "evil.example"})[0] == 403
