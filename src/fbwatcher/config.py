@@ -168,6 +168,7 @@ class Config:
     groups: list[GroupConfig]
     topics: list[TopicConfig]
     zalo: ZaloConfig | None = None
+    log_path: Path | None = None  # where the watcher keeps its log across restarts; None = console only
 
     @property
     def active_topics(self) -> list[TopicConfig]:
@@ -509,4 +510,5 @@ def load_config(path: str | Path) -> Config:
         groups=groups,
         topics=topics,
         zalo=zalo,
+        log_path=resolve(storage.get("log_path", "data/fbwatcher.log")) if storage.get("log_path", "x") else None,
     )

@@ -46,13 +46,15 @@ poll:
 
 storage:
   db_path: data/fbwatcher.db
+  log_path: data/fbwatcher.log       # the watcher's log, kept across restarts (rotated at 1 MB, 5 old files); empty = don't write one
 
 # Needed only for topics with a description. Any OpenAI-compatible API works.
 # The text of new posts in those topics' groups is sent to it.
 # ai:
-#   base_url: https://api.openai.com/v1      # Ollama: http://localhost:11434/v1
-#   model: gpt-4o-mini
-#   api_key: ${OPENAI_API_KEY}               # leave out for local servers
+#   base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+#                                            # OpenAI: https://api.openai.com/v1, Ollama: http://localhost:11434/v1
+#   model: gemini-3.5-flash-lite
+#   api_key: ${GEMINI_API_KEY}               # leave out for local servers
 #   max_chars: 3000                          # longer posts are cut before sending
 #   log_requests: false                      # true: log what is sent to the model and its reply
 

@@ -4,6 +4,7 @@ import logging
 import random
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -12,6 +13,7 @@ from fbwatcher.config import Config, GroupConfig, TopicConfig
 from fbwatcher.matcher import Matcher
 from fbwatcher.models import Hits, Match, Post
 from fbwatcher.notifier import NotifyError
+from fbwatcher.schedule import in_window
 from fbwatcher.store import Store
 
 log = logging.getLogger(__name__)
@@ -36,7 +38,7 @@ class CycleStats:
 
     def __str__(self) -> str:
         text = (
-            f"{self.groups} groups, {self.posts} posts, {self.new} new, "
+            f"{self.groups} sources, {self.posts} posts, {self.new} new, "
             f"{self.matched} matched, {self.notified} notified"
         )
         return text + f", {self.ai_checks} AI checks" if self.ai_checks else text
@@ -81,19 +83,21 @@ class Watcher:
             classifier = AIClassifier(cfg.ai)
         self._classifier = classifier
 
-    def run_cycle(self, only_group: str | None = None) -> CycleStats:
+    def run_cycle(self, only_group: str | None = None, respect_active_hours: bool = False) -> CycleStats:
+        """One pass over the groups. With respect_active_hours, stop between groups once poll.active_hours
+        has ended, so a pass that began just before quiet hours doesn't crawl through them."""
         # Imported here so the rest of the package (and its tests) work without Playwright.
         from fbwatcher.fetcher import Browser, SessionError
 
         groups = [g for g in self._cfg.watched_groups if only_group in (None, g.id)]
         if not groups:
             if only_group is None:
-                log.warning("No active topic watches any group; nothing to do")
+                log.warning("No active topic watches any source; nothing to do")
                 return CycleStats()
             raise ValueError(f"no group with id {only_group!r} is in an active topic")
         idle = [g.name for g in self._cfg.groups if g not in self._cfg.watched_groups]
         if idle and only_group is None:
-            log.info("Skipping groups that no active topic uses: %s", ", ".join(idle))
+            log.info("Skipping sources that no active topic uses: %s", ", ".join(idle))
         random.shuffle(groups)
         stats = CycleStats()
         with Browser(self._cfg.browser) as browser:
@@ -102,6 +106,9 @@ class Watcher:
             for i, group in enumerate(groups):
                 if i:
                     time.sleep(random.uniform(*self._cfg.poll.group_delay_seconds))
+                if respect_active_hours and not in_window(datetime.now().time(), self._cfg.poll.active_hours):
+                    log.info("Active hours ended; skipping the other %d sources until they resume", len(groups) - i)
+                    break
                 try:
                     posts = browser.fetch_group(group, self._dump_dir)
                 except SessionError:

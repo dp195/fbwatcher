@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import logging.handlers
 import signal
 import time
 from datetime import datetime
@@ -121,7 +122,7 @@ def cmd_resend(cfg: Config, args: argparse.Namespace) -> int:
     with Store(cfg.db_path) as store:
         found = store.find_match(args.post_id)
     if found is None:
-        log.error("Post %s hasn't been scanned." if args.post_id else "No matched posts yet.", args.post_id)
+        log.error("Post %s hasn't been scanned.", args.post_id) if args.post_id else log.error("No matched posts yet.")
         return 1
     post_id, group_id, hits = found
     source = next((g for g in cfg.groups if g.id == group_id), None)
@@ -191,7 +192,7 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
                 continue
             announce_update(cfg, notifier, store)
             try:
-                log.info("Done: %s", watcher.run_cycle())
+                log.info("Done: %s", watcher.run_cycle(respect_active_hours=True))
             except SessionError as e:
                 # Don't keep hammering Facebook with a dead session; a human needs to log in.
                 log.error("%s", e)
@@ -256,13 +257,30 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
+
+def add_log_file(path: Path, level: int) -> None:
+    """Also write the log to `path`, so it survives restarts: rotated at 1 MB, keeping 5 old files."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.handlers.RotatingFileHandler(path, maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    except OSError as e:
+        log.warning("Cannot write the log file %s: %s", path, e)
+        return
+    handler.setLevel(level)
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    logging.getLogger().addHandler(handler)
+    log.info("Logging to %s", path)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.config is None:
         args.config = default_config_path()
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        format=LOG_FORMAT,
     )
     # httpx logs full request URLs at INFO, which would leak the bot token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -271,9 +289,15 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signal.SIGBREAK, signal.default_int_handler)
     try:
         cfg = load_config(args.config) if getattr(args, "needs_config", True) else None
+        if cfg and cfg.log_path:
+            add_log_file(cfg.log_path, logging.DEBUG if args.verbose else logging.INFO)
+            log.info("=== fbwatcher %s started ===", args.func.__name__.removeprefix("cmd_"))
         return args.func(cfg, args)
     except (ConfigError, NotifyError, AIError) as e:
         log.error("%s", e)
         return 1
     except KeyboardInterrupt:
         return 130
+    except Exception:
+        log.exception("fbwatcher crashed")  # reaches the log file too, with the traceback
+        return 1

@@ -123,3 +123,62 @@ def test_saved_posts_search_and_paging(store):
     assert store.saved_posts("%")[1] == 1
     assert store.saved_posts("Q7")[1] == 6  # source name
     assert store.saved_posts("nope") == ([], 0)
+
+
+def _fake_fetcher(monkeypatch, fetched):
+    import sys
+    import types
+
+    class SessionError(Exception):
+        pass
+
+    class FakeBrowser:
+        def __init__(self, cfg):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def is_logged_in(self):
+            return True
+
+        def fetch_group(self, group, dump_dir):
+            fetched.append(group.id)
+            return []
+
+    module = types.ModuleType("fbwatcher.fetcher")
+    module.Browser, module.SessionError = FakeBrowser, SessionError
+    monkeypatch.setitem(sys.modules, "fbwatcher.fetcher", module)
+    monkeypatch.setattr("fbwatcher.watcher.time.sleep", lambda s: None)
+
+
+def test_cycle_stops_crawling_once_active_hours_end(monkeypatch):
+    from datetime import time as dtime
+
+    import fbwatcher.watcher as w
+
+    fetched: list[str] = []
+    _fake_fetcher(monkeypatch, fetched)
+    cfg = _cfg(active_hours=(dtime(7, 0), dtime(23, 30)))
+    cfg.groups = [GroupConfig(id="1", name="A"), GroupConfig(id="2", name="B"), GroupConfig(id="3", name="C")]
+    cfg.topics = [TopicConfig("T", ["x"], ["1", "2", "3"])]
+    # Inside the window for the first group, quiet hours by the time the second is due.
+    clock = iter([dtime(23, 29), dtime(23, 31), dtime(23, 31)])
+    monkeypatch.setattr(w, "datetime", type("D", (), {"now": staticmethod(lambda: type("N", (), {"time": lambda self: next(clock)})())}))
+    with Store(":memory:") as store:
+        Watcher(cfg, store, None, dry_run=True).run_cycle(respect_active_hours=True)
+    assert len(fetched) == 1
+
+
+def test_cycle_ignores_active_hours_unless_asked(monkeypatch):
+    from datetime import time as dtime
+
+    fetched: list[str] = []
+    _fake_fetcher(monkeypatch, fetched)
+    cfg = _cfg(active_hours=(dtime(0, 0), dtime(0, 1)))  # closed (almost) all day
+    with Store(":memory:") as store:
+        Watcher(cfg, store, None, dry_run=True).run_cycle()  # e.g. `fbwatcher once`
+    assert fetched == ["42"]

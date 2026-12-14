@@ -144,6 +144,14 @@ downloads each photo from Facebook itself; if it can't, you get the text only.
 `run` exits with code 2 when the Facebook session is lost (logged out or hit a checkpoint).
 Open the browser with `fbwatcher login`, sort it out by hand, then start it again.
 
+### Log file
+
+`run`, `once` and `resend` also write their log to `data/fbwatcher.log` (next to the database, or set
+`storage.log_path`), so it survives restarts and you can look back at what happened before a failure. Each
+start is marked with a `=== fbwatcher run started ===` line, a crash is recorded with its traceback, and the
+file rotates at 1 MB, keeping five old ones (`fbwatcher.log.1` … `.5`). `-v` also saves the debug lines. Set
+`storage.log_path: ""` to turn the file off.
+
 ### Running in the background
 
 `headless: false` is less likely to be flagged, but it opens a window on every pass. To keep a
@@ -437,9 +445,9 @@ in plain language, and an AI model decides whether each new post fits it:
 
 ```yaml
 ai:
-  base_url: https://api.openai.com/v1   # any OpenAI-compatible API
-  model: gpt-4o-mini
-  api_key: ${OPENAI_API_KEY}
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/   # Google Gemini; any OpenAI-compatible API works
+  model: gemini-3.5-flash-lite
+  api_key: ${GEMINI_API_KEY}   # a key from Google AI Studio
 
 topics:
   - name: Vintage Seiko

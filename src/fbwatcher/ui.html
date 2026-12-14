@@ -234,18 +234,18 @@
       <h2 data-i18n="nav_ai">AI matching</h2>
       <p class="desc" data-i18n="desc_ai">Optional: let an AI model judge posts against each topic's description.</p>
       <div class="grid">
-        <label><span data-i18n="ai_base_url">API base URL</span><input id="ai_base_url" placeholder="https://api.openai.com/v1" spellcheck="false"></label>
-        <label><span data-i18n="ai_model">Model</span><input id="ai_model" placeholder="gpt-4o-mini" spellcheck="false"></label>
+        <label><span data-i18n="ai_base_url">API base URL</span><input id="ai_base_url" placeholder="https://generativelanguage.googleapis.com/v1beta/openai/" spellcheck="false"></label>
+        <label><span data-i18n="ai_model">Model</span><input id="ai_model" placeholder="gemini-3.5-flash-lite" spellcheck="false"></label>
         <label><span data-i18n="ai_api_key">API key</span>
           <span class="pw"><input id="ai_api_key" type="password" spellcheck="false" data-i18n-ph="ai_key_ph" placeholder="not needed for local servers">
             <button type="button" class="link" id="toggle-ai-key" data-i18n="show">Show</button></span>
         </label>
       </div>
       <label class="check" style="margin-top:10px"><input id="ai_log_requests" type="checkbox"> <span data-i18n="ai_log">Show AI requests and replies in the log</span></label>
-      <p class="hint" data-i18n-html="ai_hint">Any OpenAI-compatible API: OpenAI, OpenRouter, or a local Ollama
+      <p class="hint" data-i18n-html="ai_hint">Any OpenAI-compatible API: Google Gemini, OpenAI, OpenRouter, or a local Ollama
         (<code>http://localhost:11434/v1</code>) or LM Studio. Only topics with a description use it, and only
         for new posts. Their text is sent to this API, so a local model keeps posts from private groups on
-        your machine. <code>${OPENAI_API_KEY}</code> reads the key from the environment.</p>
+        your machine. <code>${GEMINI_API_KEY}</code> reads the key from the environment.</p>
     </section>
 
     <section id="s-schedule">
@@ -408,7 +408,7 @@ const STRINGS = {
     ai_base_url: "API base URL", ai_model: "Model", ai_api_key: "API key",
     ai_key_ph: "not needed for local servers",
     ai_log: "Show AI requests and replies in the log",
-    ai_hint: "Any OpenAI-compatible API: OpenAI, OpenRouter, or a local Ollama (<code>http://localhost:11434/v1</code>) or LM Studio. Only topics with a description use it, and only for new posts. Their text is sent to this API, so a local model keeps posts from private groups on your machine. <code>${OPENAI_API_KEY}</code> reads the key from the environment.",
+    ai_hint: "Any OpenAI-compatible API: Google Gemini, OpenAI, OpenRouter, or a local Ollama (<code>http://localhost:11434/v1</code>) or LM Studio. Only topics with a description use it, and only for new posts. Their text is sent to this API, so a local model keeps posts from private groups on your machine. <code>${GEMINI_API_KEY}</code> reads the key from the environment.",
     interval: "Pause between passes (min)", jitter: "Random ± (min)",
     max_age: "Ignore posts older than (hours)", no_limit: "no limit",
     active_between: "Only watch between", and: "and",
@@ -505,7 +505,7 @@ const STRINGS = {
     ai_base_url: "URL gốc của API", ai_model: "Mô hình", ai_api_key: "Khóa API",
     ai_key_ph: "không cần với máy chủ cục bộ",
     ai_log: "Hiện yêu cầu và phản hồi của AI trong nhật ký",
-    ai_hint: "Dùng được mọi API tương thích OpenAI: OpenAI, OpenRouter, hoặc Ollama (<code>http://localhost:11434/v1</code>) hay LM Studio chạy trên máy. Chỉ các chủ đề có mô tả mới dùng AI, và chỉ với bài mới. Nội dung bài được gửi tới API này, nên dùng mô hình cục bộ sẽ giữ bài của các nhóm riêng tư trên máy bạn. <code>${OPENAI_API_KEY}</code> lấy khóa từ biến môi trường.",
+    ai_hint: "Dùng được mọi API tương thích OpenAI: Google Gemini, OpenAI, OpenRouter, hoặc Ollama (<code>http://localhost:11434/v1</code>) hay LM Studio chạy trên máy. Chỉ các chủ đề có mô tả mới dùng AI, và chỉ với bài mới. Nội dung bài được gửi tới API này, nên dùng mô hình cục bộ sẽ giữ bài của các nhóm riêng tư trên máy bạn. <code>${GEMINI_API_KEY}</code> lấy khóa từ biến môi trường.",
     interval: "Nghỉ giữa các lượt quét (phút)", jitter: "Ngẫu nhiên ± (phút)",
     max_age: "Bỏ qua bài cũ hơn (giờ)", no_limit: "không giới hạn",
     active_between: "Chỉ theo dõi từ", and: "đến",
