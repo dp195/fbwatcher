@@ -6,81 +6,117 @@
 <title>fbwatcher: saved posts</title>
 <style>
   :root {
-    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2026; --muted: #626b77; --border: #dde1e6;
-    --accent: #2563eb; --accent-text: #ffffff; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
-    --log-bg: #0f1419; --log-text: #d6dde6; --input-bg: #ffffff;
+    color-scheme: light dark;
+    --bg: #f5f6f8; --panel: #ffffff; --text: #171b21; --muted: #5d6673; --border: #e3e6eb;
+    --accent: #2563eb; --accent-hover: #1d4fd0; --accent-text: #ffffff; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
+    --log-bg: #0f1419; --log-text: #d6dde6; --input-bg: #ffffff; --input-border: #cdd3db; --off: #aab2bd;
+    --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.04);
+    --head: 60px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #111418; --panel: #1a1f25; --text: #e6e9ed; --muted: #9aa4b0; --border: #2c333b;
-      --accent: #4c8dff; --accent-text: #0b1220; --danger: #ff6b6b; --ok: #4cc77a; --warn: #f0a640;
-      --log-bg: #0b0e12; --log-text: #cfd6df; --input-bg: #13171c;
+      --bg: #0e1115; --panel: #171b21; --text: #e8ebef; --muted: #9aa4b0; --border: #272d35;
+      --accent: #5b95ff; --accent-hover: #78a8ff; --accent-text: #0b1220; --danger: #ff6b6b; --ok: #4cc77a; --warn: #f0a640;
+      --log-bg: #0a0d11; --log-text: #cfd6df; --input-bg: #11151a; --input-border: #353d47; --off: #4a5461;
+      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+      --shadow: none;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
-  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  h1 { font-size: 20px; margin: 0; }
-  h2 { font-size: 15px; margin: 0 0 12px; }
-  a.navlink { color: var(--accent); text-decoration: none; font-weight: 600; }
-  a.navlink:hover { text-decoration: underline; }
-  select.lang { width: auto; margin-left: auto; }
-  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .card-head h2 { margin: 0; }
-  .desc { color: var(--muted); margin: -6px 0 12px; font-size: 13px; }
-  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
   [hidden] { display: none !important; }
-  input, select { font: inherit; color: var(--text); background: var(--input-bg);
-                  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%; }
-  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border);
-           background: var(--panel); color: var(--text); cursor: pointer; }
-  button:hover:not(:disabled) { border-color: var(--accent); }
-  button.link { border: none; background: none; color: var(--muted); padding: 4px 6px; }
-  .post { border-top: 1px solid var(--border); padding: 12px 0; display: grid; gap: 6px; }
-  .post:first-child { border-top: none; }
-  .post-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 12px; color: var(--muted); }
-  .post-meta strong { color: var(--text); font-size: 13px; }
-  .post-text { white-space: pre-wrap; word-break: break-word; margin: 0; }
+  h1 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  a { color: var(--accent); }
+  svg.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75;
+             stroke-linecap: round; stroke-linejoin: round; }
+
+  header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--panel) 85%, transparent);
+           backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .bar { max-width: 1120px; min-height: var(--head); margin: 0 auto; padding: 8px 24px; display: flex; align-items: center; gap: 12px; }
+  .logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none;
+          background: var(--accent); color: var(--accent-text); }
+  a.navlink { margin-left: auto; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none;
+              font-weight: 500; white-space: nowrap; }
+  a.navlink:hover { background: var(--accent-soft); color: var(--accent); }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
+
+  .card-head { display: flex; align-items: center; gap: 12px; }
+  .count { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted);
+           background: color-mix(in srgb, currentColor 11%, transparent); }
+  .count:empty { display: none; }
+  .desc { color: var(--muted); margin: 6px 0 18px; max-width: 85ch; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .search { margin-bottom: 16px; }
+  .search input { flex: 1; min-width: 200px; }
+  .more { justify-content: center; margin-top: 16px; }
+  .empty { color: var(--muted); text-align: center; margin: 0; padding: 48px 16px; border: 1px dashed var(--input-border); border-radius: 14px; }
+
+  input, select { font: inherit; color: var(--text); background-color: var(--input-bg); border: 1px solid var(--input-border);
+                  border-radius: 9px; padding: 8px 11px; width: 100%; min-height: 38px; transition: border-color .15s, box-shadow .15s; }
+  input::placeholder { color: var(--muted); opacity: .75; }
+  :is(input, select):hover { border-color: var(--muted); }
+  :is(input, select):focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  select.lang { width: auto; }
+  button { font: inherit; font-weight: 500; min-height: 38px; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--input-border);
+           background: var(--panel); color: var(--text); cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+  button:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+  button.link { border: none; background: none; color: var(--muted); padding: 4px 8px; margin-left: -8px; min-height: 30px; }
+  button.link:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+
+  #posts-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .post { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
+          box-shadow: var(--shadow); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .post-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; color: var(--muted); }
+  .post-meta strong { color: var(--text); font-size: 14px; }
+  .post-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-width: 85ch; }
   .post-text.clamped { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
   .post-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-  .tag { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
-  .tag.rejected { color: var(--warn); border-color: var(--warn); }
-  .post-photos { display: flex; gap: 6px; flex-wrap: wrap; }
-  .post-photos img { height: 96px; max-width: 160px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+  .tag { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--accent); background: var(--accent-soft); }
+  .tag.rejected { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .post-photos { display: flex; gap: 8px; flex-wrap: wrap; }
+  .post-photos img { height: 112px; max-width: 180px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
   .post-actions { display: flex; gap: 10px; align-items: center; font-size: 13px; }
-  .post-actions a { color: var(--accent); }
+  .post-actions a { font-weight: 500; text-decoration: none; }
+  .post-actions a:hover { text-decoration: underline; }
+
+  @media (max-width: 640px) {
+    .bar { padding: 8px 16px; }
+    main { padding: 20px 16px 48px; }
+    .post { padding: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
+<header>
+  <div class="bar">
+    <span class="logo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
     <h1>fbwatcher</h1>
     <a class="navlink" href="/" data-i18n="back_settings">← Settings</a>
     <select id="lang" class="lang" aria-label="Language">
       <option value="en">English</option>
       <option value="vi">Tiếng Việt</option>
     </select>
-  </header>
+  </div>
+</header>
 
-  <section>
-    <div class="card-head">
-      <h2 data-i18n="posts_title">Saved posts</h2>
-      <span id="posts-count" class="hint" style="margin:0"></span>
-    </div>
-    <p class="desc" data-i18n="posts_desc">Posts that matched a topic (or came from a source that notifies for everything), newest first. Posts seen before this feature existed aren't listed.</p>
-    <div class="row" style="margin-bottom:8px">
-      <input id="posts-q" type="search" style="flex:1; min-width:200px" data-i18n-ph="posts_search" placeholder="Search text, author or source">
-      <button type="button" id="posts-refresh" data-i18n="posts_refresh">Refresh</button>
-    </div>
-    <div id="posts-list"></div>
-    <p id="posts-empty" class="hint" hidden></p>
-    <div class="row"><button type="button" id="posts-more" data-i18n="posts_more" hidden>Load more</button></div>
-  </section>
-
+<main>
+  <div class="card-head">
+    <h2 data-i18n="posts_title">Saved posts</h2>
+    <span id="posts-count" class="count"></span>
+  </div>
+  <p class="desc" data-i18n="posts_desc">Posts that matched a topic (or came from a source that notifies for everything), newest first. Posts seen before this feature existed aren't listed.</p>
+  <div class="row search">
+    <input id="posts-q" type="search" data-i18n-ph="posts_search" data-i18n-aria="posts_search" placeholder="Search text, author or source">
+    <button type="button" id="posts-refresh" data-i18n="posts_refresh">Refresh</button>
+  </div>
+  <div id="posts-list"></div>
+  <p id="posts-empty" class="empty" role="status" hidden></p>
+  <div class="row more"><button type="button" id="posts-more" data-i18n="posts_more" hidden>Load more</button></div>
 </main>
 
 <script>
